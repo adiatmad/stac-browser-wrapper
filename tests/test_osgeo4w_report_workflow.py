@@ -152,7 +152,7 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         self.assertIn("gdalinfo --version & gdalinfo --format COG &", commands["run_all"])
         self.assertIn("&& clip <", commands["run_all"])
         self.assertIn("&& powershell", commands["run_all"])
-        self.assertIn(r'"D:\\imagery folder\\orthomosaic.tif"', commands["run_all"])
+        self.assertIn(r'"D:\imagery folder\orthomosaic.tif"', commands["run_all"])
 
     def test_product_suggestion_matches_oam_metadata_detection_without_guessing_fourth_band_alpha(self):
         visual = self.sample_info()
