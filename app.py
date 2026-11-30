@@ -555,8 +555,8 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
         + "'"
         + ').Length"'
     )
-    # OSGeo4W Shell is a Windows command shell. Run diagnostics independently,
-    # then stop if report generation or clipboard copying fails.
+    # OSGeo4W Shell is a Windows command shell. Report generation is required;
+    # clipboard failure warns but must not suppress the exact file-size output.
     run_all = (
         f"{version} & {cog_driver} & {report_file} "
         f"&& ({copy_report} || echo WARNING: clipboard copy failed) && {size}"
