@@ -21,7 +21,7 @@ FUNCTIONS = {
     "parse_oam_gdalinfo_report",
     "suggest_oam_product_type",
     "build_osgeo4w_commands",
-    "build_oam_cog_command",
+    "build_oam_tiff_copy_command",
     "build_osgeo4w_verify_commands",
 }
 CONSTANTS = {
@@ -148,6 +148,11 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         self.assertNotIn("report", commands)
         self.assertIn("Get-Item -LiteralPath 'D:\\imagery folder\\orthomosaic.tif'", commands["size"])
         self.assertIn(".Length", commands["size"])
+        self.assertEqual(len(commands["run_all"].splitlines()), 1)
+        self.assertIn("gdalinfo --version & gdalinfo --format COG &", commands["run_all"])
+        self.assertIn("&& clip <", commands["run_all"])
+        self.assertIn("&& powershell", commands["run_all"])
+        self.assertIn(r'"D:\imagery folder\orthomosaic.tif"', commands["run_all"])
 
     def test_product_suggestion_matches_oam_metadata_detection_without_guessing_fourth_band_alpha(self):
         visual = self.sample_info()
@@ -168,11 +173,14 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         self.assertEqual(fourth_band["status"], "WARN")
         self.assertIn("JPEG conversion path only treats band 4 as alpha", fourth_band["detail"])
 
-    def test_cog_command_is_non_overwriting_and_assigns_only_an_explicit_epsg(self):
-        build = self.helpers["build_oam_cog_command"]
+    def test_tiff_copy_command_is_non_overwriting_and_assigns_only_an_explicit_epsg(self):
+        build = self.helpers["build_oam_tiff_copy_command"]
         command = build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif")
         self.assertIn("if exist", command)
-        self.assertIn("else (gdal_translate -of COG", command)
+        self.assertIn("else (gdal_translate -of GTiff", command)
+        self.assertNotIn("COMPRESS=DEFLATE", command)
+        self.assertNotIn("RESAMPLING=AVERAGE", command)
+        self.assertNotIn("-of COG", command)
         self.assertIn(r'"D:\scene.ecw" "D:\scene_oam_ready.tif"', command)
         self.assertNotIn("-a_srs", command)
         self.assertNotIn("-overwrite", command)
@@ -188,7 +196,7 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "numeric EPSG"):
             build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif", "EPSG:4326")
 
-    def test_oam_default_upload_ceiling_and_optional_cog_requirement(self):
+    def test_oam_default_upload_ceiling_and_near_limit_warning(self):
         info = self.sample_info()
         too_large = self.helpers["validate_local_oam_raster"](
             info, "visual", 101 * 1024**3
@@ -198,6 +206,23 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(upload_check["status"], "FAIL")
         self.assertIn("deployed service may override", upload_check["detail"])
+
+        near_limit = self.helpers["validate_local_oam_raster"](
+            info, "visual", 95 * 1024**3
+        )
+        near_check = next(
+            item for item in near_limit["checks"] if item["name"] == "Source file size"
+        )
+        self.assertEqual(near_check["status"], "WARN")
+        self.assertIn("close to", near_check["detail"])
+
+        below_warning = self.helpers["validate_local_oam_raster"](
+            info, "visual", 89 * 1024**3
+        )
+        below_check = next(
+            item for item in below_warning["checks"] if item["name"] == "Source file size"
+        )
+        self.assertEqual(below_check["status"], "PASS")
 
         no_size = self.helpers["validate_local_oam_raster"](info, "visual")
         upload_check = next(

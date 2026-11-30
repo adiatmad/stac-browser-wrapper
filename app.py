@@ -544,24 +544,36 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
     quoted = '"' + source + '"'
     powershell_path = source.replace("'", "''")
     report_path = r'"%USERPROFILE%\gdal-report.json"'
+    version = "gdalinfo --version"
+    cog_driver = "gdalinfo --format COG"
+    report_file = f"gdalinfo -json {quoted} > {report_path}"
+    copy_report = f"clip < {report_path}"
+    size = (
+        'powershell -NoProfile -Command "(Get-Item -LiteralPath '
+        + "'"
+        + powershell_path
+        + "'"
+        + ').Length"'
+    )
+    # OSGeo4W Shell is a Windows command shell. Run diagnostics independently,
+    # then stop if report generation or clipboard copying fails.
+    run_all = (
+        f"{version} & {cog_driver} & {report_file} "
+        f"&& {copy_report} && {size}"
+    )
     return {
-        "version": "gdalinfo --version",
-        "cog_driver": "gdalinfo --format COG",
-        "report_file": f"gdalinfo -json {quoted} > {report_path}",
-        "copy_report": f"clip < {report_path}",
+        "version": version,
+        "cog_driver": cog_driver,
+        "report_file": report_file,
+        "copy_report": copy_report,
         "open_report": f"notepad {report_path}",
-        "size": (
-            'powershell -NoProfile -Command "(Get-Item -LiteralPath '
-            + "'"
-            + powershell_path
-            + "'"
-            + ').Length"'
-        ),
+        "size": size,
+        "run_all": run_all,
     }
 
 
-def build_oam_cog_command(source_path: str, output_path: str, epsg: str = "") -> str:
-    """Build a non-overwriting local COG command, assigning CRS only when confirmed."""
+def build_oam_tiff_copy_command(source_path: str, output_path: str, epsg: str = "") -> str:
+    """Build a non-overwriting GeoTIFF copy command, assigning CRS only when confirmed."""
     source = str(source_path or "").strip().strip('"')
     output = str(output_path or "").strip().strip('"')
     if not source or not output:
@@ -575,13 +587,9 @@ def build_oam_cog_command(source_path: str, output_path: str, epsg: str = "") ->
     epsg_code = str(epsg or "").strip()
     if epsg_code and not re.fullmatch(r"\d{3,6}", epsg_code):
         raise ValueError("Enter only a verified numeric EPSG code.")
-    args = [
-        "gdal_translate", "-of", "COG",
-        "-co", "COMPRESS=DEFLATE",
-        "-co", "BIGTIFF=IF_SAFER",
-        "-co", "BLOCKSIZE=512",
-        "-co", "RESAMPLING=AVERAGE",
-    ]
+    # A plain GeoTIFF copy avoids forced compression and overview generation;
+    # OAM creates its own COG after ingestion. Converted size still must be checked.
+    args = ["gdal_translate", "-of", "GTiff", "-co", "BIGTIFF=IF_SAFER"]
     if epsg_code:
         args.extend(["-a_srs", f"EPSG:{epsg_code}"])
     args.extend(['"' + source + '"', '"' + output + '"'])
@@ -665,7 +673,7 @@ def validate_local_oam_raster(
         and types[0] in {"BYTE", "UINT8"}
         and (len(bands) == 3 or (len(colors) > 3 and colors[3] == "alpha"))
     )
-    max_decoded_gb = round(130.0 / 0.6, 1) if lossy_visual else 130.0
+    max_decoded_gb = round(130.0 / 0.45, 1) if lossy_visual else 130.0
     decoded_limit_bytes = max_decoded_gb * 1_000_000_000
     if decoded is None:
         check("WARN", "Decoded size", "Could not estimate decoded size from the reported band types.")
@@ -686,15 +694,22 @@ def validate_local_oam_raster(
             "Not verified. Run the generated file-size command; the upstream default is 100 GiB; deployments may override it.",
         )
     else:
-        check(
-            "PASS" if file_size_bytes <= OAM_MAX_UPLOAD_BYTES else "FAIL",
-            "Source file size",
-            (
-                f"{file_size_bytes / 1024**3:.2f} GiB; within the upstream default 100 GiB OAM uploader ceiling."
-                if file_size_bytes <= OAM_MAX_UPLOAD_BYTES
-                else f"{file_size_bytes / 1024**3:.2f} GiB exceeds the upstream default 100 GiB uploader ceiling. The deployed service may override this limit; confirm with OAM operators before attempting upload."
-            ),
-        )
+        upload_gib = file_size_bytes / 1024**3
+        if file_size_bytes > OAM_MAX_UPLOAD_BYTES:
+            check(
+                "FAIL", "Source file size",
+                f"{upload_gib:.2f} GiB exceeds the upstream default 100 GiB uploader ceiling. The deployed service may override this limit; confirm with OAM operators before attempting upload.",
+            )
+        elif file_size_bytes >= 0.9 * OAM_MAX_UPLOAD_BYTES:
+            check(
+                "WARN", "Source file size",
+                f"{upload_gib:.2f} GiB is within but close to the default 100 GiB uploader ceiling (90%+ used). Leave headroom and confirm the deployed limit.",
+            )
+        else:
+            check(
+                "PASS", "Source file size",
+                f"{upload_gib:.2f} GiB; below the default 100 GiB OAM uploader ceiling.",
+            )
 
     metadata = (info.get("metadata") or {}).get("IMAGE_STRUCTURE") or {}
     is_cog = str(metadata.get("LAYOUT", "")).upper() == "COG"
@@ -1463,26 +1478,19 @@ if active_workflow == "Local preparation":
         st.error("Use the full absolute Windows path copied from File Explorer, for example D:\\orthomosaic.tif.")
     elif source_value:
         shell_commands = build_osgeo4w_commands(source_value)
-        st.markdown("**2 · Open OSGeo4W Shell and run these commands**")
+        st.markdown("**2 · Open OSGeo4W Shell and run this one-line command**")
         st.caption(
             "Open OSGeo4W Shell from the Windows Start menu. You do not need to start Streamlit locally; "
-            "the shell commands run directly against your local raster."
+            "this single command runs directly against your local raster."
         )
-        st.code(shell_commands["version"], language="shell")
-        st.code(shell_commands["cog_driver"], language="shell")
-        st.markdown("**Save the raw JSON report to a file:**")
-        st.code(shell_commands["report_file"], language="shell")
-        st.markdown("**Copy that file's contents to your clipboard:**")
-        st.code(shell_commands["copy_report"], language="shell")
+        st.code(shell_commands["run_all"], language="shell")
         st.caption(
-            "Return to Streamlit and paste directly into the report box. Do not paste through Word, "
-            "ChatGPT, or another editor. If the clipboard is empty, open the saved JSON in Notepad, "
-            "press Ctrl+A then Ctrl+C, and paste directly into Streamlit."
+            "The command checks GDAL and COG-driver availability, saves the complete JSON report, "
+            "copies it to your clipboard, and prints the exact file size in bytes. "
+            "Return to Streamlit and paste the clipboard contents directly into the report box. "
+            "Do not paste through Word, ChatGPT, or another editor. If clipboard copying fails, "
+            "open %USERPROFILE%\\gdal-report.json in File Explorer and copy its contents from Notepad."
         )
-        st.code(shell_commands["open_report"], language="shell")
-        st.markdown("**Check the actual file size (bytes):**")
-        st.code(shell_commands["size"], language="shell")
-        st.caption("Copy the number printed by the file-size command. It is needed to check the upstream default 100 GiB upload ceiling.")
 
     with st.form("oam_gdal_report_form", clear_on_submit=False):
         report_text = st.text_area(
@@ -1655,6 +1663,11 @@ if active_workflow == "Local preparation":
                 "This source is not yet an OAM-ready GeoTIFF with a declared CRS. "
                 "Create a separate output, then paste that output path above and analyse it again."
             )
+            st.warning(
+                "Conversion creates a separate GeoTIFF without forced compression or overviews. "
+                "Its output can be much larger than the source, especially if the source was compressed. "
+                "Do not run it unless conversion is needed; inspect the output's exact size and GDAL report before uploading."
+            )
             confirmed_epsg = ""
             if not crs_ok:
                 confirmed_epsg = st.text_input(
@@ -1670,12 +1683,12 @@ if active_workflow == "Local preparation":
             )
             if crs_ok or confirmed_epsg.strip():
                 try:
-                    command = build_oam_cog_command(source_value, output_path, confirmed_epsg)
+                    command = build_oam_tiff_copy_command(source_value, output_path, confirmed_epsg)
                     st.code(command, language="shell")
                     st.caption(
-                        "This creates a new COG GeoTIFF and preserves the source raster values, dimensions and bands. "
-                        "The command refuses to overwrite an existing output. If you supplied an EPSG code, "
-                        "it must be the verified source CRS; -a_srs assigns it and does not reproject."
+                        "This creates a separate GeoTIFF without forcing compression or overviews. "
+                        "It preserves source pixel values, dimensions and bands; the output may be larger. "
+                        "The command refuses to overwrite. If supplied, -a_srs assigns the verified source CRS; it does not reproject."
                     )
                     verify = build_osgeo4w_verify_commands(output_path)
                     with st.expander("Commands to verify the new output"):
@@ -1689,23 +1702,7 @@ if active_workflow == "Local preparation":
                 st.error("No conversion command is generated until you provide the verified source EPSG code. Do not guess.")
         else:
             st.success("The source is already a GeoTIFF with a declared CRS. You can upload it as-is; OAM creates its own COG.")
-            if str(image_structure.get("LAYOUT", "")).upper() != "COG":
-                with st.expander("Optional: create a local COG copy (not required for OAM)"):
-                    optional_output = st.text_input(
-                        "Optional COG output path",
-                        value=default_output,
-                        key="osgeo4w_optional_cog_output",
-                    )
-                    try:
-                        optional_command = build_oam_cog_command(source_value, optional_output)
-                        st.code(optional_command, language="shell")
-                        optional_verify = build_osgeo4w_verify_commands(optional_output)
-                        st.code(optional_verify["report_file"], language="shell")
-                        st.code(optional_verify["copy_report"], language="shell")
-                        st.caption("OAM already creates its own COG. Use this only if you also need a local COG copy for another workflow.")
-                    except ValueError as exc:
-                        st.error(str(exc))
-
+            st.caption("Do not create a local COG just for OAM. OAM generates its own COG after upload; a local copy can increase file size, so preserve and upload the original when it passes preflight.")
         st.markdown("### 7 · Open the OAM uploader")
         st.caption(
             "No separate metadata form is needed in this workbench. Open the official uploader directly; "
