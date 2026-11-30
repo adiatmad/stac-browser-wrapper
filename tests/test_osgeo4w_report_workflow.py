@@ -150,7 +150,8 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         self.assertIn(".Length", commands["size"])
         self.assertEqual(len(commands["run_all"].splitlines()), 1)
         self.assertIn("gdalinfo --version & gdalinfo --format COG &", commands["run_all"])
-        self.assertIn("&& clip <", commands["run_all"])
+        self.assertIn("&& (clip <", commands["run_all"])
+        self.assertIn("|| echo WARNING: clipboard copy failed) && powershell", commands["run_all"])
         self.assertIn("&& powershell", commands["run_all"])
         self.assertIn(r'"D:\imagery folder\orthomosaic.tif"', commands["run_all"])
 
