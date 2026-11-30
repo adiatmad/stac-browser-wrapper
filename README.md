@@ -40,12 +40,11 @@ The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v
 The **Local preparation** tab generates commands for QGIS / OSGeo4W Shell on the Windows computer that contains the raster. The hosted Streamlit app does not need GDAL, open the local path, receive raster bytes, or upload imagery.
 
 1. Paste the full absolute Windows path to the source raster.
-2. Open QGIS / OSGeo4W Shell on the computer that contains the file. Check the GDAL version and COG driver, then save the complete \`gdalinfo -json\` report to \`%USERPROFILE%\gdal-report.json\`.
-3. Copy the saved report with the generated \`clip\` command. If clipboard copying fails, open the report in Notepad and copy its contents.
-4. Run the generated file-size command and paste the exact byte count alongside the JSON report.
-5. The app checks the report against the entered path, then displays dimensions, CRS, affine georeferencing, bands and NoData values, compression, decoded-size guidance, and product-aware OAM checks.
-6. A GeoTIFF with a declared CRS can be uploaded as-is. OAM creates its own published COG; a local COG is optional. If conversion is required, the app generates a separate non-overwriting command. A missing CRS requires an EPSG code verified by you; \`-a_srs\` assigns that CRS and does not reproject.
-7. Reinspect any converted output by repeating the path/report steps. Once the report passes and the source file size is verified, open the official [OAM uploader](https://upload.imagery.hotosm.org/) and select the local file yourself.
+2. Open QGIS / OSGeo4W Shell on the computer that contains the file. Copy and run the single generated command. It checks the GDAL version and COG driver, saves the complete `gdalinfo -json` report to `%USERPROFILE%\gdal-report.json`, copies the report to your clipboard, and prints the exact source file size in bytes.
+3. Paste the JSON report from your clipboard and enter the byte count printed by the command. If clipboard copying fails, open `%USERPROFILE%\gdal-report.json` in Notepad and copy its complete contents.
+4. The app checks the report against the entered path, then displays dimensions, CRS, affine georeferencing, bands and NoData values, compression, decoded-size guidance, and product-aware OAM checks.
+5. A GeoTIFF with a declared CRS can be uploaded as-is. OAM creates its own published COG; a local COG is optional. If conversion is required, the app generates a separate non-overwriting command. A missing CRS requires an EPSG code verified by you; `-a_srs` assigns that CRS and does not reproject.
+6. Reinspect any converted output by repeating the path/report steps. Once the report passes and the source file size is verified, open the official [OAM uploader](https://upload.imagery.hotosm.org/) and select the local file yourself.
 
 The default OAM uploader limit is 100 GiB and may be overridden by deployment configuration. An unknown file size blocks the handoff. These checks are preliminary, not a guarantee of OAM acceptance. No local path or \`source_url\` is sent to OAM.
 
