@@ -191,7 +191,7 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "numeric EPSG"):
             build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif", "EPSG:4326")
 
-    def test_oam_default_upload_ceiling_and_optional_cog_requirement(self):
+    def test_oam_default_upload_ceiling_and_near_limit_warning(self):
         info = self.sample_info()
         too_large = self.helpers["validate_local_oam_raster"](
             info, "visual", 101 * 1024**3
