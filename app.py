@@ -560,7 +560,7 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
     }
 
 
-def build_oam_cog_command(source_path: str, output_path: str, epsg: str = "") -> str:
+def build_oam_tiff_copy_command(source_path: str, output_path: str, epsg: str = "") -> str:
     """Build a non-overwriting local COG command, assigning CRS only when confirmed."""
     source = str(source_path or "").strip().strip('"')
     output = str(output_path or "").strip().strip('"')
@@ -1658,6 +1658,11 @@ if active_workflow == "Local preparation":
                 "This source is not yet an OAM-ready GeoTIFF with a declared CRS. "
                 "Create a separate output, then paste that output path above and analyse it again."
             )
+            st.warning(
+                "Conversion creates a separate GeoTIFF without forced compression or overviews. "
+                "Its output can be much larger than the source, especially if the source was compressed. "
+                "Do not run it unless conversion is needed; inspect the output's exact size and GDAL report before uploading."
+            )
             confirmed_epsg = ""
             if not crs_ok:
                 confirmed_epsg = st.text_input(
@@ -1673,7 +1678,7 @@ if active_workflow == "Local preparation":
             )
             if crs_ok or confirmed_epsg.strip():
                 try:
-                    command = build_oam_cog_command(source_value, output_path, confirmed_epsg)
+                    command = build_oam_tiff_copy_command(source_value, output_path, confirmed_epsg)
                     st.code(command, language="shell")
                     st.caption(
                         "This creates a new COG GeoTIFF and preserves the source raster values, dimensions and bands. "
