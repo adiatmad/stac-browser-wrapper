@@ -96,7 +96,7 @@ class HostedSingleFileContractTests(unittest.TestCase):
         self.assertIn("Check OAM v2 for Duplicates", source)
         self.assertIn("Prepare OAM v2 upload", source)
         self.assertIn("Apply filter", source)
-        self.assertIn("never uploads imagery or credentials", source)
+        self.assertIn("No local path, source_url, credentials", source)
         self.assertNotRegex(source, r"requests\.(post|put|patch|delete)\s*\(")
 
     def test_hallmark_workbench_navigation_and_accessibility_shell(self):
@@ -137,7 +137,7 @@ class HostedSingleFileContractTests(unittest.TestCase):
         self.assertNotIn('Separate DroneTM task-download and mosaic workflow', source)
         self.assertNotIn("<style>", source)
         self.assertNotIn("--app-canvas:", source)
-        self.assertIn("never uploads imagery or credentials", source)
+        self.assertIn("No local path, source_url, credentials", source)
 
     def test_source_selector_only_renders_the_active_source_controls(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
