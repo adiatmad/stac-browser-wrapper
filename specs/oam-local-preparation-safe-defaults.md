@@ -13,6 +13,7 @@ Analyze the original raster first. Recommend uploading the original GeoTIFF when
 - Default upload limit remains 100 GiB (100 * 1024^3 bytes), deployment overrides remain explicit.
 - Files >=90 GiB and <=100 GiB receive a near-limit warning; files >100 GiB fail by default; missing size remains warning.
 - Decoded-size eligibility matches current upstream OAM loss factor (0.45), not stale 0.6.
+- The initial OSGeo4W preflight is presented as one copy-ready command that checks GDAL/COG support, writes and copies the JSON report, and prints the exact source size.
 - No local raster bytes are uploaded; user explicitly uploads manually.
 
 ## Verification
