@@ -23,7 +23,7 @@ Make the two workflow destinations and the local-preparation sequence easier to 
 4. Source choices are visually grouped and explained without changing their widget key or options.
 5. No global CSS, new dependency, external request, widget-key change, or workflow behavior change.
 6. Contract tests cover the new hierarchy and privacy wording.
-7. Unit tests and desktop/mobile browser smoke checks pass; screenshots are reviewed where artifacts are available.
+7. Browser smoke checks verify the three stages at desktop and mobile widths and retain no-overflow checks; unit tests and desktop/mobile browser smoke checks pass. Screenshots are reviewed where artifacts are available.
 
 ## Non-goals
 - Rework the discovery flow or OAM validation logic.
