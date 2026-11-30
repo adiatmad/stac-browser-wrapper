@@ -1012,19 +1012,27 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
         raise ValueError("The Windows path contains a double quote, which cannot be safely passed to GDAL.")
     powershell_path = source.replace("'", "''")
     report_path = r"%USERPROFILE%\gdal-report.json"
+    size_command = (
+        'powershell -NoProfile -Command "(Get-Item -LiteralPath '
+        + "'"
+        + powershell_path
+        + "'"
+        + ').Length"'
+    )
     return {
         "version": "gdalinfo --version",
         "cog_driver": "gdalinfo --format COG",
         "report": f'gdalinfo -json "{source}" > "{report_path}"',
         "copy_report": f'clip < "{report_path}"',
         "notepad": f'notepad "{report_path}"',
-        "size": (
-            'powershell -NoProfile -Command "(Get-Item -LiteralPath '
-            + "'"
-            + powershell_path
-            + "'"
-            + ').Length"'
-        ),
+        "size": size_command,
+        "all": " && ".join([
+            "gdalinfo --version",
+            "gdalinfo --format COG",
+            f'gdalinfo -json "{source}" > "{report_path}"',
+            f'clip < "{report_path}"',
+            size_command,
+        ]),
     }
 
 
@@ -1236,20 +1244,18 @@ if active_workflow == "Local preparation":
         st.error("Use the full absolute Windows path copied from File Explorer, for example D:\\orthomosaic.tif.")
     elif source_value:
         shell_commands = build_osgeo4w_commands(source_value)
-        st.markdown("**2 · Run these commands in QGIS / OSGeo4W Shell**")
-        st.caption("These commands run on your computer, not on the hosted Streamlit server.")
-        st.markdown("Check the installed GDAL version:")
-        st.code(shell_commands["version"], language="shell")
-        st.markdown("Confirm that the COG driver is available:")
-        st.code(shell_commands["cog_driver"], language="shell")
-        st.markdown("Save the complete JSON report:")
-        st.code(shell_commands["report"], language="shell")
-        st.markdown("Copy the saved report to your clipboard:")
-        st.code(shell_commands["copy_report"], language="shell")
-        st.caption("If clipboard copying fails, open the saved report in Notepad and copy its complete contents:")
-        st.code(shell_commands["notepad"], language="shell")
-        st.markdown("Get the exact source file size in bytes:")
-        st.code(shell_commands["size"], language="shell")
+        st.markdown("**2 · Run this one-line command in QGIS / OSGeo4W Shell**")
+        st.caption(
+            "Copy and run the line once. It checks GDAL and the COG driver, saves the complete JSON report, "
+            "copies that report to your clipboard, and prints the exact source file size in bytes."
+        )
+        st.code(shell_commands["all"], language="shell")
+        st.caption(
+            "After it finishes, paste the JSON report from your clipboard in step 3 and enter the byte count "
+            "printed in the shell. If clipboard copying fails, open "
+            r"%USERPROFILE%\gdal-report.json"
+            " in Notepad and copy the complete contents."
+        )
 
     with st.form("osgeo4w_gdal_report_form", clear_on_submit=False):
         report_text = st.text_area(
