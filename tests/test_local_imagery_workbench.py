@@ -10,44 +10,32 @@ SOURCE = ROOT / "app.py"
 
 
 class LocalImageryWorkflowTests(unittest.TestCase):
-    def test_local_processing_runs_gdal_on_local_orthomosaic(self):
+    def test_local_preparation_does_not_depend_on_server_side_gdal(self):
         source = SOURCE.read_text(encoding="utf-8")
-        helpers = (ROOT / "local_processing.py").read_text(encoding="utf-8")
         ast.parse(source, filename="app.py")
-        ast.parse(helpers, filename="local_processing.py")
+        self.assertIn('options=["Discover & map", "Local preparation"]', source)
+        self.assertIn('if active_workflow == "Local preparation":', source)
+        self.assertIn("build_osgeo4w_commands(source_value)", source)
+        self.assertIn("gdalinfo --version", source)
+        self.assertIn("gdalinfo --format COG", source)
+        self.assertIn("osgeo4w_gdalinfo_report", source)
+        self.assertNotIn("find_gdal_tools()", source)
+        self.assertNotIn("from local_processing import", source)
+        self.assertNotIn("GDAL executables were not found automatically", source)
 
-        self.assertIn('options=["Discover & map", "Local processing"]', source)
-        self.assertIn("find_gdal_tools()", source)
-        self.assertIn("process_lossless_geotiff(", source)
-        self.assertIn('"-json"', helpers)
-        self.assertIn("COMPRESS=ZSTD", helpers)
-        self.assertIn("ZSTD_LEVEL=12", helpers)
-        self.assertIn("PREDICTOR=", helpers)
-        self.assertNotIn("OVERVIEW_RESAMPLING", helpers)
-        self.assertIn("source.resolve() == output.resolve()", helpers)
-        self.assertIn("output.exists()", helpers)
-        self.assertIn("checksum", helpers)
-        self.assertIn("JPEG", helpers)  # JPEG-compressed sources are detected and left unchanged.
-        self.assertIn("recommend_processing", helpers)
-        self.assertIn('commands["action"] == "keep_original"', source)
-
-    def test_oam_handoff_opens_uploader_without_a_separate_metadata_form(self):
+    def test_oam_handoff_is_direct_and_keeps_local_path_private(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn('st.link_button("Open OAM uploader", OAM_UPLOAD_URL)', source)
-        self.assertIn('Open OAM uploader', source)
         self.assertNotIn("local_oam_metadata_form", source)
         self.assertNotIn("build_oam_local_prefill_url", source)
+        self.assertIn("No local path, source_url, credentials", source)
 
-    def test_superseded_local_cog_and_stac_sidecar_helpers_are_not_runtime_code(self):
+    def test_local_cog_is_optional_and_no_legacy_zstd_command_is_exposed(self):
         source = SOURCE.read_text(encoding="utf-8")
-        for legacy_helper in (
-            "build_local_cog",
-            "create_local_thumbnail",
-            "build_local_oam_item",
-            "write_local_oam_item",
-        ):
-            with self.subTest(helper=legacy_helper):
-                self.assertNotIn(legacy_helper, source)
+        self.assertIn("Optional: create a local COG copy (not required by OAM)", source)
+        self.assertIn("A prebuilt COG is not required", source)
+        self.assertNotIn("COMPRESS=ZSTD", source)
+        self.assertNotIn("ZSTD_LEVEL=12", source)
 
 
 if __name__ == "__main__":

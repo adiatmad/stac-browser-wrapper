@@ -18,7 +18,7 @@ The application includes functionality for:
 - displaying spatial information with Folium;
 - discovering GeoTIFFs under public S3 Open Data prefixes;
 - preparing OAM v2 remote-source handoffs without downloading the raster into the app;
-- compressing local stitched orthomosaic GeoTIFFs into tiled, lossless ZSTD GeoTIFFs with GDAL, including validation and upload-size reporting;
+- preparing local rasters with copy-ready QGIS / OSGeo4W Shell commands, pasted GDAL reports, and OAM-oriented preflight checks;
 
 ## Requirements
 
@@ -31,24 +31,23 @@ Python 3 and the packages listed in requirements.txt.
 
 ## OpenAerialMap compatibility
 
-The OAM handoff follows the current [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). Its documented fragment-prefill fields are title, provider, platform, license, acquisition_start, acquisition_end, sensor, contact, product_type, source_url, external_id, and external_url.
+The OAM handoff follows the current [uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). The local workflow opens the official uploader directly; it does not build a metadata-prefill URL or send a Windows path as `source_url`.
 
-The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff uses the documented URL fragment but deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
+The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). The official uploader remains responsible for collecting required metadata, validating the selected local file, creating the published COG, and registering the STAC Item. Local preflight results are advisory and do not guarantee upload acceptance.
 
-For a remote import, source_url must be a public HTTPS URL that resolves directly to the GeoTIFF and remains valid through queueing and transfer. For a local file, choose Upload a file in the official uploader instead.
+## Local preparation → OAM workflow
 
-## Local GDAL command generator → OAM workflow
+The **Local preparation** tab generates commands for QGIS / OSGeo4W Shell on the Windows computer that contains the raster. The hosted Streamlit app does not need GDAL, open the local path, receive raster bytes, or upload imagery.
 
-The **Local processing** tab generates commands for you to run in PowerShell. The app does not open, process, or upload your local imagery.
+1. Paste the full absolute Windows path to the source raster.
+2. Open QGIS / OSGeo4W Shell on the computer that contains the file. Check the GDAL version and COG driver, then save the complete \`gdalinfo -json\` report to \`%USERPROFILE%\gdal-report.json\`.
+3. Copy the saved report with the generated \`clip\` command. If clipboard copying fails, open the report in Notepad and copy its contents.
+4. Run the generated file-size command and paste the exact byte count alongside the JSON report.
+5. The app checks the report against the entered path, then displays dimensions, CRS, affine georeferencing, bands and NoData values, compression, decoded-size guidance, and product-aware OAM checks.
+6. A GeoTIFF with a declared CRS can be uploaded as-is. OAM creates its own published COG; a local COG is optional. If conversion is required, the app generates a separate non-overwriting command. A missing CRS requires an EPSG code verified by you; \`-a_srs\` assigns that CRS and does not reproject.
+7. Reinspect any converted output by repeating the path/report steps. Once the report passes and the source file size is verified, open the official [OAM uploader](https://upload.imagery.hotosm.org/) and select the local file yourself.
 
-1. Enter the full path to the source GeoTIFF. The app suggests a separate `_oam.tif` output path.
-2. Copy and run the generated `gdalinfo -json` command in PowerShell.
-3. Copy the complete JSON output and paste it into the app.
-4. The app checks the reported driver, dimensions, CRS, and geotransform, then generates a ready-to-copy `gdal_translate` command.
-5. Run that command yourself. It creates a separate tiled ZSTD GeoTIFF using lossless compression, with no resampling, resizing, or JPEG. The generated PowerShell command first refuses to run if the output file already exists.
-
-These are basic metadata checks, not a guarantee of OAM acceptance. ZSTD is an optional lossless optimization, not a mandatory OAM upload format. Compression may not reduce every file's size. Upload the resulting file manually using the official [OAM uploader](https://upload.imagery.hotosm.org/).
-
+The default OAM uploader limit is 100 GiB and may be overridden by deployment configuration. An unknown file size blocks the handoff. These checks are preliminary, not a guarantee of OAM acceptance. No local path or \`source_url\` is sent to OAM.
 
 ## Notes
 

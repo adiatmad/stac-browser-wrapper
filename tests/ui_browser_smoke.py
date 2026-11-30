@@ -78,10 +78,14 @@ def main() -> None:
                 wait_for_streamlit_idle(page)
                 page.screenshot(path=str(ARTIFACTS / "workbench-discover-desktop.png"), full_page=True)
 
-                page.get_by_role("tab", name="Local processing").click()
-                page.get_by_role("heading", name="Local GeoTIFF compression").wait_for()
-                # Hosted CI has no GDAL install; local processing must fail gracefully.
-                expect(page.get_by_text("GDAL command-line tools were not found", exact=False)).to_be_visible()
+                page.get_by_role("tab", name="Local preparation").click()
+                page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
+                # The hosted app must generate local OSGeo4W commands without server GDAL.
+                page.get_by_role("textbox", name="1 · Local raster path").fill(r"D:\\sample\\orthomosaic.tif")
+                wait_for_streamlit_idle(page)
+                expect(page.get_by_text("gdalinfo --version", exact=True)).to_be_visible()
+                expect(page.get_by_text("gdalinfo --format COG", exact=True)).to_be_visible()
+                expect(page.get_by_text("GDAL executables were not found automatically", exact=False)).to_have_count(0)
                 page.screenshot(path=str(ARTIFACTS / "workbench-local-desktop.png"), full_page=True)
 
                 page.get_by_role("tab", name="Discover & map").click()
@@ -102,8 +106,8 @@ def main() -> None:
                 wait_for_streamlit_idle(page)
                 expect(page.get_by_role("textbox", name="Data Catalog URL:")).to_be_visible()
 
-                page.get_by_role("tab", name="Local processing").click()
-                page.get_by_role("heading", name="Local GeoTIFF compression").wait_for()
+                page.get_by_role("tab", name="Local preparation").click()
+                page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
                 assert_no_horizontal_overflow(page, "Local processing at 390px")
                 page.screenshot(path=str(ARTIFACTS / "workbench-local-mobile.png"), full_page=True)
                 browser.close()

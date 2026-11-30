@@ -14,22 +14,20 @@ class HostedSingleFileContractTests(unittest.TestCase):
         self.assertNotIn("from utils.oam_sources import", source)
         self.assertNotIn("from mosaic_core import", source)
 
-    def test_local_processing_workflow_is_lossless_and_local_only(self):
+    def test_local_preparation_is_host_independent_and_manual(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
-        helpers = (ROOT / "local_processing.py").read_text(encoding="utf-8")
         ast.parse(source, filename="app.py")
-        ast.parse(helpers, filename="local_processing.py")
-        self.assertIn('options=["Discover & map", "Local processing"]', source)
-        self.assertIn('key="local_processing_source"', source)
-        self.assertIn("build_gdal_commands(", source)
-        self.assertIn("not a mandatory OAM upload format", source)
-        self.assertIn("does not read, modify, or upload your local imagery", source)
-        self.assertIn("Paste gdalinfo JSON output", source)
-        self.assertIn("COMPRESS=ZSTD", helpers)
-        self.assertIn("PREDICTOR=", helpers)
-        self.assertIn("BIGTIFF=YES", helpers)
-        self.assertIn("build_gdal_commands(", helpers)
-        self.assertNotIn("JPEG", helpers)
+        self.assertIn('options=["Discover & map", "Local preparation"]', source)
+        self.assertIn('key="preflight_path"', source)
+        self.assertIn("build_osgeo4w_commands(", source)
+        self.assertIn("gdalinfo --version", source)
+        self.assertIn("gdalinfo --format COG", source)
+        self.assertIn('st.link_button("Open OAM uploader", OAM_UPLOAD_URL)', source)
+        self.assertIn("100 GiB", source)
+        self.assertIn("never opens or uploads your local imagery", source)
+        self.assertNotIn("find_gdal_tools()", source)
+        self.assertNotIn("process_lossless_geotiff(", source)
+        self.assertNotIn("from local_processing import", source)
         self.assertNotRegex(source, r"requests\.(post|put|patch|delete)\s*\(")
 
     def test_inlined_oam_helpers_match_existing_module(self):
@@ -106,17 +104,17 @@ class HostedSingleFileContractTests(unittest.TestCase):
         ast.parse(source, filename="app.py")
         self.assertIn('st.title("STAC Imagery Workbench")', source)
         self.assertIn('active_workflow = ui.tabs(', source)
-        self.assertIn('options=["Discover & map", "Local processing"]', source)
+        self.assertIn('options=["Discover & map", "Local preparation"]', source)
         self.assertIn('variant="line"', source)
         self.assertIn('key="active-workflow-tabs"', source)
         for existing_key in (
-            "local_processing_source",
+            "preflight_path",
             "source_mode",
             "location_filter_map",
         ):
             self.assertIn(f'key="{existing_key}"', source)
         self.assertNotIn('st.segmented_control(', source)
-        self.assertIn('if active_workflow == "Local processing":', source)
+        self.assertIn('if active_workflow == "Local preparation":', source)
         self.assertIn('elif active_workflow == "Discover & map":', source)
         self.assertIn('with st.spinner("Discovering STAC items and imagery assets..."):', source)
         self.assertIn('No STAC imagery links were found.', source)
@@ -128,10 +126,10 @@ class HostedSingleFileContractTests(unittest.TestCase):
         self.assertIn('"Usable GeoTIFFs"', source)
         self.assertIn('m1, m2, m3, m4 = st.columns(4)', source)
         self.assertIn('st.header("Prepare a handoff")', source)
-        self.assertIn('st.header("Local GDAL command generator")', source)
-        self.assertIn('key="local_processing_source"', source)
-        self.assertIn("build_gdal_commands(", source)
-        self.assertIn("2. Generate the lossless processing command", source)
+        self.assertIn('st.header("Local geospatial imagery preparation")', source)
+        self.assertIn('key="preflight_path"', source)
+        self.assertIn("build_osgeo4w_commands(", source)
+        self.assertIn("gdalinfo --format COG", source)
         self.assertIn('-json', source)
         self.assertNotIn('st.form_submit_button("Inspect raster", type="primary")', source)
         self.assertNotIn('Inspect raster with GDAL', source)
