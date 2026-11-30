@@ -13,8 +13,8 @@
 - [x] Route the legacy OAM preflight page to the unified workflow.
 - [x] Update README, OAM preflight docs, specification, acceptance tasks, and focused regression tests.
 - [x] Add focused OSGeo4W/report/OAM contract tests and update upload-size regression coverage.
-- [ ] Run focused and full unit tests; inspect and fix failures.
-- [ ] Verify GitHub Actions unit, dependency compatibility, and browser smoke jobs.
+- [x] Run focused and full unit tests; inspect and fix failures.
+- [x] Verify GitHub Actions unit, dependency compatibility, and browser smoke jobs.
 - [ ] Inspect complete PR diff for regressions, unsafe commands, and mismatch with upstream OAM.
 - [ ] Manual Windows acceptance: run generated commands in the user's QGIS / OSGeo4W Shell and paste the actual GDAL report.
 - [ ] Manual OAM acceptance: select and submit a valid local GeoTIFF in the official uploader; report result separately from CI.

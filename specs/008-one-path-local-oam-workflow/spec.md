@@ -1,6 +1,6 @@
 # Feature Specification: OSGeo4W Report-Guided Local OAM Workflow
 
-**Status:** Implemented on PR branch; automated verification pending  
+**Status:** Automated CI passed; manual Windows/QGIS and live OAM acceptance pending  
 **Branch:** feat/local-lossless-oam-compression
 
 ## Problem
