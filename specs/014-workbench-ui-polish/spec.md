@@ -1,0 +1,31 @@
+# Feature Specification: Workbench UI Polish
+
+**Status:** Implementation in progress  
+**Branch:** `feat/ui-polish-workbench`  
+**Baseline:** `main` at request time
+
+## Outcome
+Make the two workflow destinations and the local-preparation sequence easier to scan, without forcing a theme or changing technical behavior.
+
+## Design
+- Preserve native Streamlit styling and existing shadcn Components V2.
+- Keep the existing two workflow tabs and conditional rendering.
+- Add a concise product description and clarify local-first scope.
+- Present local preparation as three visible stages: inspect locally, review report, upload manually.
+- Group source-mode selection and add one short instruction to clarify its purpose.
+- Use border containers and native headings/captions; no injected CSS, fonts, palette, dependencies, or custom frontend.
+- Keep copy practical, avoid decorative hero/graphics, and preserve mobile reflow.
+
+## Acceptance criteria
+1. Title/description tell users the app supports imagery discovery, inspection, and mapping/OAM handoffs.
+2. The local workflow shows the three stages before its path input.
+3. The privacy boundary clearly says raster bytes stay on the user's computer and that pasted reports may contain sensitive paths/metadata.
+4. Source choices are visually grouped and explained without changing their widget key or options.
+5. No global CSS, new dependency, external request, widget-key change, or workflow behavior change.
+6. Contract tests cover the new hierarchy and privacy wording.
+7. Unit tests and desktop/mobile browser smoke checks pass; screenshots are reviewed where artifacts are available.
+
+## Non-goals
+- Rework the discovery flow or OAM validation logic.
+- Change source-selection options, network behavior, STAC discovery, map filtering, duplicate checks, export, or publication.
+- Add new theme colors, custom CSS, animation, fonts, or framework.
