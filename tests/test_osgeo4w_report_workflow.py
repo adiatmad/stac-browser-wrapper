@@ -172,7 +172,10 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         build = self.helpers["build_oam_cog_command"]
         command = build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif")
         self.assertIn("if exist", command)
-        self.assertIn("else (gdal_translate -of COG", command)
+        self.assertIn("else (gdal_translate -of GTiff", command)
+        self.assertNotIn("COMPRESS=DEFLATE", command)
+        self.assertNotIn("RESAMPLING=AVERAGE", command)
+        self.assertNotIn("-of COG", command)
         self.assertIn(r'"D:\scene.ecw" "D:\scene_oam_ready.tif"', command)
         self.assertNotIn("-a_srs", command)
         self.assertNotIn("-overwrite", command)
@@ -198,6 +201,23 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         )
         self.assertEqual(upload_check["status"], "FAIL")
         self.assertIn("deployed service may override", upload_check["detail"])
+
+        near_limit = self.helpers["validate_local_oam_raster"](
+            info, "visual", 95 * 1024**3
+        )
+        near_check = next(
+            item for item in near_limit["checks"] if item["name"] == "Source file size"
+        )
+        self.assertEqual(near_check["status"], "WARN")
+        self.assertIn("close to", near_check["detail"])
+
+        below_warning = self.helpers["validate_local_oam_raster"](
+            info, "visual", 89 * 1024**3
+        )
+        below_check = next(
+            item for item in below_warning["checks"] if item["name"] == "Source file size"
+        )
+        self.assertEqual(below_check["status"], "PASS")
 
         no_size = self.helpers["validate_local_oam_raster"](info, "visual")
         upload_check = next(
