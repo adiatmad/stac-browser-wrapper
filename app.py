@@ -1443,7 +1443,8 @@ def run_crawl(real_url: str, max_items: int | None = None, max_pages: int | None
 st.set_page_config(page_title="STAC Imagery Workbench", layout="wide", initial_sidebar_state="collapsed")
 
 st.title("STAC Imagery Workbench")
-st.markdown("Find imagery, inspect coverage, and prepare mapping or OpenAerialMap handoffs.")
+st.markdown("Discover satellite and aerial imagery, inspect coverage, and prepare mapping or OpenAerialMap handoffs.")
+st.caption("A focused, local-first workflow: discover sources or prepare imagery you already have.")
 
 active_workflow = ui.tabs(
     options=["Discover & map", "Local preparation"],
@@ -1456,13 +1457,24 @@ active_workflow = ui.tabs(
 if active_workflow == "Local preparation":
     st.header("Local geospatial imagery preparation")
     st.caption(
-        "Paste the raster path once. The app generates OSGeo4W Shell commands, analyses the GDAL report you paste back, "
-        "and prepares the correct OAM uploader handoff."
+        "Run a local raster preflight, review the result, and continue to the official OAM uploader when ready."
     )
-    st.info(
-        "The app receives the path and GDAL metadata report you paste, but it never opens your D: drive or receives raster bytes. "
-        "Review the report for sensitive file paths or metadata before pasting. Run the commands on the Windows computer "
-        "that contains the imagery, in the QGIS / OSGeo4W Shell."
+    with st.container(border=True):
+        st.markdown("**Your workflow**")
+        step_columns = st.columns(3)
+        with step_columns[0]:
+            st.markdown("**1 · Inspect locally**")
+            st.caption("Run the generated GDAL command in OSGeo4W Shell.")
+        with step_columns[1]:
+            st.markdown("**2 · Review report**")
+            st.caption("Paste GDAL metadata and the exact file size for checks.")
+        with step_columns[2]:
+            st.markdown("**3 · Upload manually**")
+            st.caption("Use OAM's uploader only after reviewing the preflight.")
+    st.warning(
+        "Privacy boundary: the hosted app receives only the path and report you paste—not your raster bytes. "
+        "Reports may contain local paths or metadata; review before pasting. Commands run on the Windows computer "
+        "that holds the imagery, in QGIS / OSGeo4W Shell."
     )
 
     source_path = st.text_input(
@@ -1723,12 +1735,14 @@ if active_workflow == "Local preparation":
 
 elif active_workflow == "Discover & map":
     st.header("Choose an imagery source")
-    source_mode = st.radio(
-        "Source type",
-        ["STAC catalog / item", "Public S3 bucket folder"],
-        horizontal=True,
-        key="source_mode",
-    )
+    st.caption("Start with a STAC catalog or item, or browse a public S3 folder. Discovery only reads source metadata and links.")
+    with st.container(border=True):
+        source_mode = st.radio(
+            "Source type",
+            ["STAC catalog / item", "Public S3 bucket folder"],
+            horizontal=True,
+            key="source_mode",
+        )
 
     if source_mode == "Public S3 bucket folder":
         with st.container(border=True):
