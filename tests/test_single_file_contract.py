@@ -21,8 +21,8 @@ class HostedSingleFileContractTests(unittest.TestCase):
         self.assertIn("build_osgeo4w_commands(source_value)", source)
         self.assertIn('st.form("oam_gdal_report_form"', source)
         self.assertIn('st.form_submit_button("Analyse GDAL report", type="primary")', source)
-        self.assertIn("never opens your D: drive or receives raster bytes.", source)
-        self.assertIn("Review the report for sensitive file paths or metadata before pasting.", source)
+        self.assertIn("Privacy boundary: the hosted app receives only the path and report you paste—not your raster bytes.", source)
+        self.assertIn("Reports may contain local paths or metadata; review before pasting.", source)
         self.assertIn("100 GiB OAM uploader ceiling", source)
         self.assertIn("OAM creates its own COG", source)
         self.assertIn('st.link_button("Open official OAM uploader", OAM_UPLOAD_URL)', source)
@@ -31,6 +31,17 @@ class HostedSingleFileContractTests(unittest.TestCase):
         self.assertNotIn("https://github.com/adiatmad/dronetm-progress-mosaic", source)
         self.assertNotIn("api.drone.hotosm.org", source)
         self.assertNotRegex(source, r"requests\.(post|put|patch|delete)\s*\(")
+
+    def test_workbench_ui_uses_native_task_hierarchy_without_custom_css(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn("A focused, local-first workflow: discover sources or prepare imagery you already have.", source)
+        self.assertIn("Your workflow", source)
+        self.assertIn("1 · Inspect locally", source)
+        self.assertIn("2 · Review report", source)
+        self.assertIn("3 · Upload manually", source)
+        self.assertIn("Start with a STAC catalog or item, or browse a public S3 folder.", source)
+        self.assertNotIn("<style>", source)
+        self.assertNotIn("st.markdown(\\\"<style>", source)
 
     def test_generated_cog_commands_refuse_to_overwrite_existing_outputs(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
