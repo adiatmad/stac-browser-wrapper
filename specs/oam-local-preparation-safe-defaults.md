@@ -9,7 +9,7 @@ Analyze the original raster first. Recommend uploading the original GeoTIFF when
 ## Acceptance criteria
 - A suitable GeoTIFF with declared CRS and usable geotransform is recommended as-is; no local COG generation is offered solely for OAM.
 - Generated conversion creates a separate non-overwriting GeoTIFF, with BigTIFF safety, and does not force DEFLATE compression or overview resampling.
-- The UI clearly states converted size may be larger and asks users to inspect the output report and exact size before uploading.
+- The UI prominently warns that a plain uncompressed conversion can grow substantially, and asks users to inspect the output report and exact size before uploading.
 - Default upload limit remains 100 GiB (100 * 1024^3 bytes), deployment overrides remain explicit.
 - Files >=90 GiB and <=100 GiB receive a near-limit warning; files >100 GiB fail by default; missing size remains warning.
 - Decoded-size eligibility matches current upstream OAM loss factor (0.45), not stale 0.6.
