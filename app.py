@@ -561,7 +561,7 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
 
 
 def build_oam_tiff_copy_command(source_path: str, output_path: str, epsg: str = "") -> str:
-    """Build a non-overwriting local COG command, assigning CRS only when confirmed."""
+    """Build a non-overwriting GeoTIFF copy command, assigning CRS only when confirmed."""
     source = str(source_path or "").strip().strip('"')
     output = str(output_path or "").strip().strip('"')
     if not source or not output:
@@ -1681,9 +1681,9 @@ if active_workflow == "Local preparation":
                     command = build_oam_tiff_copy_command(source_value, output_path, confirmed_epsg)
                     st.code(command, language="shell")
                     st.caption(
-                        "This creates a new COG GeoTIFF and preserves the source raster values, dimensions and bands. "
-                        "The command refuses to overwrite an existing output. If you supplied an EPSG code, "
-                        "it must be the verified source CRS; -a_srs assigns it and does not reproject."
+                        "This creates a separate GeoTIFF without forcing compression or overviews. "
+                        "It preserves source pixel values, dimensions and bands; the output may be larger. "
+                        "The command refuses to overwrite. If supplied, -a_srs assigns the verified source CRS; it does not reproject."
                     )
                     verify = build_osgeo4w_verify_commands(output_path)
                     with st.expander("Commands to verify the new output"):
@@ -1698,9 +1698,6 @@ if active_workflow == "Local preparation":
         else:
             st.success("The source is already a GeoTIFF with a declared CRS. You can upload it as-is; OAM creates its own COG.")
             st.caption("Do not create a local COG just for OAM. OAM generates its own COG after upload; a local copy can increase file size, so preserve and upload the original when it passes preflight.")
-                    except ValueError as exc:
-                        st.error(str(exc))
-
         st.markdown("### 7 · Open the OAM uploader")
         st.caption(
             "No separate metadata form is needed in this workbench. Open the official uploader directly; "
