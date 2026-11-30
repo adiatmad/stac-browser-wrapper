@@ -21,7 +21,7 @@ FUNCTIONS = {
     "parse_oam_gdalinfo_report",
     "suggest_oam_product_type",
     "build_osgeo4w_commands",
-    "build_oam_cog_command",
+    "build_oam_tiff_copy_command",
     "build_osgeo4w_verify_commands",
 }
 CONSTANTS = {
@@ -168,8 +168,8 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         self.assertEqual(fourth_band["status"], "WARN")
         self.assertIn("JPEG conversion path only treats band 4 as alpha", fourth_band["detail"])
 
-    def test_cog_command_is_non_overwriting_and_assigns_only_an_explicit_epsg(self):
-        build = self.helpers["build_oam_cog_command"]
+    def test_tiff_copy_command_is_non_overwriting_and_assigns_only_an_explicit_epsg(self):
+        build = self.helpers["build_oam_tiff_copy_command"]
         command = build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif")
         self.assertIn("if exist", command)
         self.assertIn("else (gdal_translate -of GTiff", command)
