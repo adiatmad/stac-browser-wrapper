@@ -111,6 +111,12 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         self.assertEqual(commands["copy_report"], r'clip < "%USERPROFILE%\gdal-report.json"')
         self.assertEqual(commands["notepad"], r'notepad "%USERPROFILE%\gdal-report.json"')
         self.assertIn("Get-Item -LiteralPath 'D:\\imagery folder\\orthomosaic.tif'", commands["size"])
+        one_line = commands["all"]
+        self.assertNotIn("\n", one_line)
+        self.assertLess(one_line.index("gdalinfo --version"), one_line.index("gdalinfo --format COG"))
+        self.assertLess(one_line.index("gdalinfo --format COG"), one_line.index("gdalinfo -json"))
+        self.assertLess(one_line.index("gdalinfo -json"), one_line.index("clip <"))
+        self.assertLess(one_line.index("clip <"), one_line.index("Get-Item -LiteralPath"))
         with self.assertRaisesRegex(ValueError, "full absolute Windows path"):
             self.helpers["build_osgeo4w_commands"]("orthomosaic.tif")
 
