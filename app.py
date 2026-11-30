@@ -559,7 +559,7 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
     # then stop if report generation or clipboard copying fails.
     run_all = (
         f"{version} & {cog_driver} & {report_file} "
-        f"&& {copy_report} && {size}"
+        f"&& ({copy_report} || echo WARNING: clipboard copy failed) && {size}"
     )
     return {
         "version": version,
