@@ -544,19 +544,31 @@ def build_osgeo4w_commands(path: str) -> dict[str, str]:
     quoted = '"' + source + '"'
     powershell_path = source.replace("'", "''")
     report_path = r'"%USERPROFILE%\gdal-report.json"'
+    version = "gdalinfo --version"
+    cog_driver = "gdalinfo --format COG"
+    report_file = f"gdalinfo -json {quoted} > {report_path}"
+    copy_report = f"clip < {report_path}"
+    size = (
+        'powershell -NoProfile -Command "(Get-Item -LiteralPath '
+        + "'"
+        + powershell_path
+        + "'"
+        + ').Length"'
+    )
+    # OSGeo4W Shell is a Windows command shell. Run diagnostics independently,
+    # then stop if report generation or clipboard copying fails.
+    run_all = (
+        f"{version} & {cog_driver} & {report_file} "
+        f"&& {copy_report} && {size}"
+    )
     return {
-        "version": "gdalinfo --version",
-        "cog_driver": "gdalinfo --format COG",
-        "report_file": f"gdalinfo -json {quoted} > {report_path}",
-        "copy_report": f"clip < {report_path}",
+        "version": version,
+        "cog_driver": cog_driver,
+        "report_file": report_file,
+        "copy_report": copy_report,
         "open_report": f"notepad {report_path}",
-        "size": (
-            'powershell -NoProfile -Command "(Get-Item -LiteralPath '
-            + "'"
-            + powershell_path
-            + "'"
-            + ').Length"'
-        ),
+        "size": size,
+        "run_all": run_all,
     }
 
 
@@ -1466,26 +1478,19 @@ if active_workflow == "Local preparation":
         st.error("Use the full absolute Windows path copied from File Explorer, for example D:\\orthomosaic.tif.")
     elif source_value:
         shell_commands = build_osgeo4w_commands(source_value)
-        st.markdown("**2 · Open OSGeo4W Shell and run these commands**")
+        st.markdown("**2 · Open OSGeo4W Shell and run this one-line command**")
         st.caption(
             "Open OSGeo4W Shell from the Windows Start menu. You do not need to start Streamlit locally; "
-            "the shell commands run directly against your local raster."
+            "this single command runs directly against your local raster."
         )
-        st.code(shell_commands["version"], language="shell")
-        st.code(shell_commands["cog_driver"], language="shell")
-        st.markdown("**Save the raw JSON report to a file:**")
-        st.code(shell_commands["report_file"], language="shell")
-        st.markdown("**Copy that file's contents to your clipboard:**")
-        st.code(shell_commands["copy_report"], language="shell")
+        st.code(shell_commands["run_all"], language="shell")
         st.caption(
-            "Return to Streamlit and paste directly into the report box. Do not paste through Word, "
-            "ChatGPT, or another editor. If the clipboard is empty, open the saved JSON in Notepad, "
-            "press Ctrl+A then Ctrl+C, and paste directly into Streamlit."
+            "The command checks GDAL and COG-driver availability, saves the complete JSON report, "
+            "copies it to your clipboard, and prints the exact file size in bytes. "
+            "Return to Streamlit and paste the clipboard contents directly into the report box. "
+            "Do not paste through Word, ChatGPT, or another editor. If clipboard copying fails, "
+            "open %USERPROFILE%\\gdal-report.json in File Explorer and copy its contents from Notepad."
         )
-        st.code(shell_commands["open_report"], language="shell")
-        st.markdown("**Check the actual file size (bytes):**")
-        st.code(shell_commands["size"], language="shell")
-        st.caption("Copy the number printed by the file-size command. It is needed to check the upstream default 100 GiB upload ceiling.")
 
     with st.form("oam_gdal_report_form", clear_on_submit=False):
         report_text = st.text_area(
