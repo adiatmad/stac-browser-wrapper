@@ -18,7 +18,7 @@ The application includes functionality for:
 - displaying spatial information with Folium;
 - discovering GeoTIFFs under public S3 Open Data prefixes;
 - preparing OAM v2 remote-source handoffs without downloading the raster into the app;
-- guiding local GeoTIFF preflight through copy-ready QGIS / OSGeo4W Shell commands and pasted GDAL reports.
+- preparing local rasters with copy-ready QGIS / OSGeo4W Shell commands, pasted GDAL reports, and OAM-oriented preflight checks;
 
 ## Requirements
 
@@ -31,36 +31,22 @@ Python 3 and the packages listed in requirements.txt.
 
 ## OpenAerialMap compatibility
 
-The OAM handoff follows the current [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). Its documented fragment-prefill fields are title, provider, platform, license, acquisition_start, acquisition_end, sensor, contact, product_type, source_url, external_id, and external_url.
+The OAM handoff follows the current [uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). The local workflow opens the official uploader directly; it does not build a metadata-prefill URL or send a Windows path as `source_url`.
 
-The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff uses the documented URL fragment but deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
+The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). The official uploader remains responsible for collecting required metadata, validating the selected local file, creating the published COG, and registering the STAC Item. Local preflight results are advisory and do not guarantee upload acceptance.
 
-For a remote import, source_url must be a public HTTPS URL that resolves directly to the GeoTIFF and remains valid through queueing and transfer. For a local file, choose Upload a file in the official uploader instead.
+## Local preparation → OAM workflow
 
-## Local geospatial imagery → OAM workflow
+The **Local preparation** tab generates commands for QGIS / OSGeo4W Shell on the Windows computer that contains the raster. The hosted Streamlit app does not need GDAL, open the local path, receive raster bytes, or upload imagery.
 
-The Local preparation tab is report-driven. It works even when this Streamlit app is hosted because it never tries to open the user's local path or read raster bytes.
+1. Paste the full absolute Windows path to the source raster.
+2. Open QGIS / OSGeo4W Shell on the computer that contains the file. Copy and run the single generated command. It checks the GDAL version and COG driver, saves the complete `gdalinfo -json` report to `%USERPROFILE%\gdal-report.json`, copies the report to your clipboard, and prints the exact source file size in bytes.
+3. Paste the JSON report from your clipboard and enter the byte count printed by the command. If clipboard copying fails, open `%USERPROFILE%\gdal-report.json` in Notepad and copy its complete contents.
+4. The app checks the report against the entered path, then displays dimensions, CRS, affine georeferencing, bands and NoData values, compression, decoded-size guidance, and product-aware OAM checks.
+5. A GeoTIFF with a declared CRS can be uploaded as-is. OAM creates its own published COG; a local COG is optional. If conversion is required, the app generates a separate non-overwriting command. A missing CRS requires an EPSG code verified by you; `-a_srs` assigns that CRS and does not reproject.
+6. Reinspect any converted output by repeating the path/report steps. Once the report passes and the source file size is verified, open the official [OAM uploader](https://upload.imagery.hotosm.org/) and select the local file yourself.
 
-1. Paste the full raster path, for example `D:\orthobekasigeotiff.tif`.
-2. Open QGIS / OSGeo4W Shell on the Windows computer that contains the file.
-3. Run the generated GDAL version and COG-driver checks.
-4. Run the generated report-save command. It writes the complete raw JSON to `%USERPROFILE%\gdal-report.json`. Then run the clipboard command to copy that file's contents.
-5. Return to Streamlit and paste directly into the report box. Do not paste through Word, ChatGPT, or another editor. If the clipboard is empty, open the JSON file in Notepad, press Ctrl+A then Ctrl+C, and paste directly into Streamlit. Run the PowerShell file-size command and enter the exact number of bytes.
-6. Review the GDAL report and OAM checks: report-to-path match, affine georeferencing, dimensions, CRS, bands/types, per-band NoData, extent, compression, overviews, product type, decoded-size estimate, and the upstream default 100 GiB upload ceiling.
-7. If the input is not a GeoTIFF or has no declared CRS, the app can generate a separate COG GeoTIFF command. It never guesses a CRS; `-a_srs` is included only after the user supplies a verified EPSG code. The command refuses to overwrite an existing output. If you create a converted output, repeat steps 1–6 for that file.
-8. Open the official [OAM uploader](https://upload.imagery.hotosm.org/), choose **Upload a file**, select the same local GeoTIFF you inspected, review any fields the uploader requires, and submit manually. The workbench does not ask you to complete a separate metadata form or upload the file itself.
-
-### What OAM actually requires
-
-The current upstream uploader defaults to a **100 GiB** upload ceiling for GeoTIFF input; deployments can override this setting. Its processing pipeline then validates the raster, creates a COG, extracts metadata, and registers the STAC Item. A prebuilt local COG is therefore **not required** when the source is already a valid GeoTIFF with a CRS. If the source is another raster format or needs a verified CRS assignment, the app generates a separate COG GeoTIFF conversion command; otherwise a local COG copy is optional.
-
-OAM's pipeline accepts visual, multispectral, SAR, elevation, and pseudocolor products. Three-band 8-bit imagery is detected as visual; a four-band image is only treated as visual when its fourth band is recognised as alpha. The pipeline keeps other products' native data and converts them losslessly. Eligible 8-bit RGB(A) visual imagery is converted to a JPEG quality-90 display COG; OAM retains the original upload separately.
-
-The pipeline calculates GSD from the raster's pixel size and CRS and derives the published footprint from the raster mask or extent. The local handoff therefore does not ask the user to invent GSD or draw a STAC geometry. The acquisition date, producer, platform, title, and license still need human confirmation.
-
-The decoded-size budget is deployment-configurable. Current upstream defaults are 130 GB for lossless conversion paths and approximately 216.7 GB for the eligible lossy visual path; the actual deployment may differ. The 100 GiB upload ceiling is separate from decoded size; treat it as the active default unless the OAM deployment operator confirms an override.
-
-**Privacy and publication safeguards:** the user sends the pasted path, GDAL JSON report, and file size to the Streamlit app; the report may contain local paths and embedded metadata, so review it before pasting. Raster bytes remain on the user's computer. The OAM prefill URL contains metadata only, never a local path or local source_url. The app does not store OAM credentials, upload files, or publish imagery automatically.
+The default OAM uploader limit is 100 GiB and may be overridden by deployment configuration. An unknown file size blocks the handoff. These checks are preliminary, not a guarantee of OAM acceptance. No local path or \`source_url\` is sent to OAM.
 
 ## Notes
 

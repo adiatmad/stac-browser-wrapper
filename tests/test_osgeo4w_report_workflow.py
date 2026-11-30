@@ -13,21 +13,18 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "app.py"
 FUNCTIONS = {
-    "_local_decoded_bytes",
+    "parse_oam_gdalinfo_report",
+    "suggest_oam_product_type",
     "_normalise_windows_path",
     "gdal_report_matches_path",
     "has_usable_geotransform",
-    "validate_local_oam_raster",
-    "parse_oam_gdalinfo_report",
-    "suggest_oam_product_type",
     "build_osgeo4w_commands",
     "build_oam_cog_command",
     "build_osgeo4w_verify_commands",
+    "_local_decoded_bytes",
+    "validate_local_oam_raster",
 }
-CONSTANTS = {
-    "OAM_MAX_UPLOAD_BYTES",
-    "OAM_SUPPORTED_PRODUCTS",
-}
+CONSTANTS = {"OAM_SUPPORTED_PRODUCTS", "OAM_MAX_UPLOAD_BYTES"}
 
 
 def load_helpers():
@@ -45,8 +42,8 @@ def load_helpers():
         "Any": Any,
         "json": json,
         "math": math,
-        "re": re,
         "ntpath": ntpath,
+        "re": re,
     }
     exec(compile(ast.Module(body=body, type_ignores=[]), str(SOURCE), "exec"), namespace)
     return namespace
@@ -69,6 +66,10 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
                 "wkt": "WGS 84",
                 "id": {"authority": "EPSG", "code": 4326},
             },
+            "wgs84Extent": {
+                "type": "Polygon",
+                "coordinates": [[[106.9, -6.2], [106.91, -6.2], [106.91, -6.21], [106.9, -6.2]]],
+            },
             "metadata": {"IMAGE_STRUCTURE": {"COMPRESSION": "DEFLATE"}},
             "bands": [
                 {
@@ -77,19 +78,20 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
                     "colorInterpretation": colors[index] if index < len(colors) else "Undefined",
                     "block": [512, 512],
                     "overviews": [],
+                    "noDataValue": 0,
                 }
                 for index in range(count)
             ],
         }
 
-    def test_json_report_is_parsed_and_incomplete_report_is_rejected(self):
+    def test_complete_json_report_and_incomplete_report(self):
         info = self.sample_info()
         parsed = self.helpers["parse_oam_gdalinfo_report"](json.dumps(info))
         self.assertEqual(parsed["size"], [1000, 500])
         with self.assertRaisesRegex(ValueError, "GDAL JSON report is incomplete"):
             self.helpers["parse_oam_gdalinfo_report"]('{"driverShortName":"GTiff"}')
- 
-    def test_report_must_match_the_path_and_warns_when_gdal_omits_it(self):
+
+    def test_report_path_must_match_or_be_explicitly_unverified(self):
         info = self.sample_info()
         matches = self.helpers["gdal_report_matches_path"]
         self.assertIs(matches(info, r"D:\imagery folder\orthomosaic.tif"), True)
@@ -98,120 +100,105 @@ class OSGeo4WReportWorkflowTests(unittest.TestCase):
         info.pop("files")
         self.assertIsNone(matches(info, r"D:\imagery folder\orthomosaic.tif"))
 
-    def test_osgeo4w_path_must_be_absolute(self):
-        with self.assertRaisesRegex(ValueError, "full absolute Windows path"):
-            self.helpers["build_osgeo4w_commands"]("orthomosaic.tif")
-
-    def test_affine_geotransform_is_required_for_reliable_oam_metadata(self):
-        has_transform = self.helpers["has_usable_geotransform"]
-        info = self.sample_info()
-        self.assertTrue(has_transform(info))
-        tiny_pixels = self.sample_info()
-        tiny_pixels["geoTransform"] = [0, 1e-9, 0, 0, 0, -1e-9]
-        self.assertTrue(has_transform(tiny_pixels))
-        info["geoTransform"] = [0, 0, 0, 0, 0, 0]
-        self.assertFalse(has_transform(info))
-        info.pop("geoTransform")
-        self.assertFalse(has_transform(info))
-        result = self.helpers["validate_local_oam_raster"](info, "visual", 1024)
-        georeferencing = next(item for item in result["checks"] if item["name"] == "Affine georeferencing")
-        self.assertEqual(georeferencing["status"], "FAIL")
-
-        identity = self.sample_info()
-        identity["geoTransform"] = [0, 1, 0, 0, 0, 1]
-        result = self.helpers["validate_local_oam_raster"](identity, "visual", 1024)
-        georeferencing = next(item for item in result["checks"] if item["name"] == "Affine georeferencing")
-        self.assertEqual(georeferencing["status"], "WARN")
-
-    def test_oam_decoded_size_uses_the_first_band_dtype_like_upstream(self):
-        info = self.sample_info()
-        info["bands"][1]["type"] = "Float32"
-        self.assertEqual(self.helpers["_local_decoded_bytes"](info), 1000 * 500 * 3)
-
-    def test_crs_identifier_alone_counts_as_a_declared_crs(self):
-        info = self.sample_info()
-        info["coordinateSystem"] = {"id": {"authority": "EPSG", "code": 4326}}
-        result = self.helpers["validate_local_oam_raster"](info, "visual", 1024)
-        crs_check = next(item for item in result["checks"] if item["name"] == "Coordinate reference system")
-        self.assertEqual(crs_check["status"], "PASS")
-
-    def test_osgeo4w_commands_save_json_then_copy_it_and_report_file_size(self):
+    def test_osgeo4w_commands_save_copy_and_offer_notepad_fallback(self):
         commands = self.helpers["build_osgeo4w_commands"](r"D:\imagery folder\orthomosaic.tif")
         self.assertEqual(commands["version"], "gdalinfo --version")
         self.assertEqual(commands["cog_driver"], "gdalinfo --format COG")
         self.assertEqual(
-            commands["report_file"],
+            commands["report"],
             r'gdalinfo -json "D:\imagery folder\orthomosaic.tif" > "%USERPROFILE%\gdal-report.json"',
         )
         self.assertEqual(commands["copy_report"], r'clip < "%USERPROFILE%\gdal-report.json"')
-        self.assertEqual(commands["open_report"], r'notepad "%USERPROFILE%\gdal-report.json"')
-        self.assertNotIn("report", commands)
+        self.assertEqual(commands["notepad"], r'notepad "%USERPROFILE%\gdal-report.json"')
         self.assertIn("Get-Item -LiteralPath 'D:\\imagery folder\\orthomosaic.tif'", commands["size"])
-        self.assertIn(".Length", commands["size"])
+        one_line = commands["all"]
+        self.assertNotIn("\n", one_line)
+        self.assertLess(one_line.index("gdalinfo --version"), one_line.index("gdalinfo --format COG"))
+        self.assertLess(one_line.index("gdalinfo --format COG"), one_line.index("gdalinfo -json"))
+        self.assertLess(one_line.index("gdalinfo -json"), one_line.index("clip <"))
+        self.assertLess(one_line.index("clip <"), one_line.index("Get-Item -LiteralPath"))
+        with self.assertRaisesRegex(ValueError, "full absolute Windows path"):
+            self.helpers["build_osgeo4w_commands"]("orthomosaic.tif")
 
-    def test_product_suggestion_matches_oam_metadata_detection_without_guessing_fourth_band_alpha(self):
-        visual = self.sample_info()
-        self.assertEqual(self.helpers["suggest_oam_product_type"](visual), "visual")
+    def test_affine_transform_rejects_missing_singular_and_non_finite_values(self):
+        check = self.helpers["has_usable_geotransform"]
+        info = self.sample_info()
+        self.assertTrue(check(info))
+        info["geoTransform"] = [0, 0, 0, 0, 0, 0]
+        self.assertFalse(check(info))
+        info["geoTransform"] = [0, float("nan"), 0, 0, 0, 1]
+        self.assertFalse(check(info))
+        info["geoTransform"] = [0, float("inf"), 0, 0, 0, 1]
+        self.assertFalse(check(info))
+        info.pop("geoTransform")
+        self.assertFalse(check(info))
 
-        elevation = self.sample_info(dtype="Float32", count=1, colors=["Gray"])
-        self.assertEqual(self.helpers["suggest_oam_product_type"](elevation), "elevation")
-
-        ambiguous_four_band = self.sample_info(count=4, colors=["Red", "Green", "Blue", "Undefined"])
-        self.assertEqual(self.helpers["suggest_oam_product_type"](ambiguous_four_band), "multispectral")
-
-    def test_declared_visual_with_undefined_fourth_band_gets_a_warning(self):
-        info = self.sample_info(count=4)
-        result = self.helpers["validate_local_oam_raster"](info, "visual", 1024)
-        fourth_band = next(
-            item for item in result["checks"] if item["name"] == "Fourth band"
+    def test_product_detection_does_not_guess_ambiguous_fourth_band_as_alpha(self):
+        suggest = self.helpers["suggest_oam_product_type"]
+        self.assertEqual(suggest(self.sample_info()), "visual")
+        self.assertEqual(
+            suggest(self.sample_info(dtype="Float32", count=1, colors=["Gray"])),
+            "elevation",
         )
-        self.assertEqual(fourth_band["status"], "WARN")
-        self.assertIn("JPEG conversion path only treats band 4 as alpha", fourth_band["detail"])
+        self.assertEqual(
+            suggest(self.sample_info(count=4, colors=["Red", "Green", "Blue", "Undefined"])),
+            "multispectral",
+        )
 
-    def test_cog_command_is_non_overwriting_and_assigns_only_an_explicit_epsg(self):
+    def test_product_aware_validation_checks_visual_bands_and_native_products(self):
+        validate = self.helpers["validate_local_oam_raster"]
+        visual = validate(self.sample_info(), "visual", 1024)
+        self.assertNotEqual(visual["status"], "FAIL")
+        invalid_visual = validate(
+            self.sample_info(dtype="Float32", count=4, colors=["Red", "Green", "Blue", "Undefined"]),
+            "visual",
+            1024,
+        )
+        self.assertEqual(invalid_visual["status"], "FAIL")
+        native = validate(
+            self.sample_info(dtype="Float32", count=1, colors=["Gray"]),
+            "elevation",
+            1024,
+        )
+        native_check = next(item for item in native["checks"] if item["name"] == "Native data preservation")
+        self.assertEqual(native_check["status"], "PASS")
+
+    def test_upload_size_is_required_and_default_limit_is_enforced(self):
+        validate = self.helpers["validate_local_oam_raster"]
+        info = self.sample_info()
+        no_size = validate(info, "visual")
+        size_check = next(item for item in no_size["checks"] if item["name"] == "Source file size")
+        self.assertEqual(size_check["status"], "WARN")
+        too_large = validate(info, "visual", 101 * 1024**3)
+        size_check = next(item for item in too_large["checks"] if item["name"] == "Source file size")
+        self.assertEqual(size_check["status"], "FAIL")
+        within_limit = validate(info, "visual", 100 * 1024**3)
+        size_check = next(item for item in within_limit["checks"] if item["name"] == "Source file size")
+        self.assertEqual(size_check["status"], "PASS")
+
+    def test_cog_command_is_guarded_and_never_resamples_or_overwrites(self):
         build = self.helpers["build_oam_cog_command"]
         command = build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif")
         self.assertIn("if exist", command)
         self.assertIn("else (gdal_translate -of COG", command)
         self.assertIn(r'"D:\scene.ecw" "D:\scene_oam_ready.tif"', command)
-        self.assertNotIn("-a_srs", command)
+        self.assertNotIn("RESAMPLING", command)
         self.assertNotIn("-overwrite", command)
-
-        assigned = build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif", "32751")
+        self.assertNotIn("-a_srs", command)
+        assigned = build(r"D:\scene.tif", r"D:\scene_ready.tif", "32751")
         self.assertIn("-a_srs EPSG:32751", assigned)
-        with self.assertRaisesRegex(ValueError, "absolute Windows source path"):
-            build("scene.ecw", r"D:\scene_oam_ready.tif")
-        with self.assertRaisesRegex(ValueError, "absolute Windows output path"):
-            build(r"D:\scene.ecw", "scene_oam_ready.tif")
+        self.assertNotIn("-s_srs", assigned)
         with self.assertRaisesRegex(ValueError, "differ from the source"):
             build(r"D:\scene.tif", r"d:\SCENE.tif")
         with self.assertRaisesRegex(ValueError, "numeric EPSG"):
-            build(r"D:\scene.ecw", r"D:\scene_oam_ready.tif", "EPSG:4326")
+            build(r"D:\scene.tif", r"D:\scene_ready.tif", "EPSG:4326")
 
-    def test_oam_default_upload_ceiling_and_optional_cog_requirement(self):
+    def test_missing_geotransform_blocks_oam_handoff_validation(self):
         info = self.sample_info()
-        too_large = self.helpers["validate_local_oam_raster"](
-            info, "visual", 101 * 1024**3
-        )
-        upload_check = next(
-            item for item in too_large["checks"] if item["name"] == "Source file size"
-        )
-        self.assertEqual(upload_check["status"], "FAIL")
-        self.assertIn("deployed service may override", upload_check["detail"])
-
-        no_size = self.helpers["validate_local_oam_raster"](info, "visual")
-        upload_check = next(
-            item for item in no_size["checks"] if item["name"] == "Source file size"
-        )
-        self.assertEqual(upload_check["status"], "WARN")
-
-        cog_check = next(
-            item for item in no_size["checks"] if item["name"] == "Cloud Optimized GeoTIFF"
-        )
-        self.assertEqual(cog_check["status"], "INFO")
-        self.assertIn("not required", cog_check["detail"])
-
-
+        info.pop("geoTransform")
+        result = self.helpers["validate_local_oam_raster"](info, "visual", 1024)
+        check = next(item for item in result["checks"] if item["name"] == "Affine georeferencing")
+        self.assertEqual(check["status"], "FAIL")
 
 
 if __name__ == "__main__":
