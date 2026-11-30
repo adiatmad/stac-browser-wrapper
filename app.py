@@ -575,13 +575,9 @@ def build_oam_cog_command(source_path: str, output_path: str, epsg: str = "") ->
     epsg_code = str(epsg or "").strip()
     if epsg_code and not re.fullmatch(r"\d{3,6}", epsg_code):
         raise ValueError("Enter only a verified numeric EPSG code.")
-    args = [
-        "gdal_translate", "-of", "COG",
-        "-co", "COMPRESS=DEFLATE",
-        "-co", "BIGTIFF=IF_SAFER",
-        "-co", "BLOCKSIZE=512",
-        "-co", "RESAMPLING=AVERAGE",
-    ]
+    # A plain GeoTIFF copy avoids forced compression and overview generation;
+    # OAM creates its own COG after ingestion. Converted size still must be checked.
+    args = ["gdal_translate", "-of", "GTiff", "-co", "BIGTIFF=IF_SAFER"]
     if epsg_code:
         args.extend(["-a_srs", f"EPSG:{epsg_code}"])
     args.extend(['"' + source + '"', '"' + output + '"'])
@@ -665,7 +661,7 @@ def validate_local_oam_raster(
         and types[0] in {"BYTE", "UINT8"}
         and (len(bands) == 3 or (len(colors) > 3 and colors[3] == "alpha"))
     )
-    max_decoded_gb = round(130.0 / 0.6, 1) if lossy_visual else 130.0
+    max_decoded_gb = round(130.0 / 0.45, 1) if lossy_visual else 130.0
     decoded_limit_bytes = max_decoded_gb * 1_000_000_000
     if decoded is None:
         check("WARN", "Decoded size", "Could not estimate decoded size from the reported band types.")
@@ -686,15 +682,22 @@ def validate_local_oam_raster(
             "Not verified. Run the generated file-size command; the upstream default is 100 GiB; deployments may override it.",
         )
     else:
-        check(
-            "PASS" if file_size_bytes <= OAM_MAX_UPLOAD_BYTES else "FAIL",
-            "Source file size",
-            (
-                f"{file_size_bytes / 1024**3:.2f} GiB; within the upstream default 100 GiB OAM uploader ceiling."
-                if file_size_bytes <= OAM_MAX_UPLOAD_BYTES
-                else f"{file_size_bytes / 1024**3:.2f} GiB exceeds the upstream default 100 GiB uploader ceiling. The deployed service may override this limit; confirm with OAM operators before attempting upload."
-            ),
-        )
+        upload_gib = file_size_bytes / 1024**3
+        if file_size_bytes > OAM_MAX_UPLOAD_BYTES:
+            check(
+                "FAIL", "Source file size",
+                f"{upload_gib:.2f} GiB exceeds the upstream default 100 GiB uploader ceiling. The deployed service may override this limit; confirm with OAM operators before attempting upload.",
+            )
+        elif file_size_bytes >= 0.9 * OAM_MAX_UPLOAD_BYTES:
+            check(
+                "WARN", "Source file size",
+                f"{upload_gib:.2f} GiB is within but close to the default 100 GiB uploader ceiling (90%+ used). Leave headroom and confirm the deployed limit.",
+            )
+        else:
+            check(
+                "PASS", "Source file size",
+                f"{upload_gib:.2f} GiB; below the default 100 GiB OAM uploader ceiling.",
+            )
 
     metadata = (info.get("metadata") or {}).get("IMAGE_STRUCTURE") or {}
     is_cog = str(metadata.get("LAYOUT", "")).upper() == "COG"
@@ -1689,20 +1692,7 @@ if active_workflow == "Local preparation":
                 st.error("No conversion command is generated until you provide the verified source EPSG code. Do not guess.")
         else:
             st.success("The source is already a GeoTIFF with a declared CRS. You can upload it as-is; OAM creates its own COG.")
-            if str(image_structure.get("LAYOUT", "")).upper() != "COG":
-                with st.expander("Optional: create a local COG copy (not required for OAM)"):
-                    optional_output = st.text_input(
-                        "Optional COG output path",
-                        value=default_output,
-                        key="osgeo4w_optional_cog_output",
-                    )
-                    try:
-                        optional_command = build_oam_cog_command(source_value, optional_output)
-                        st.code(optional_command, language="shell")
-                        optional_verify = build_osgeo4w_verify_commands(optional_output)
-                        st.code(optional_verify["report_file"], language="shell")
-                        st.code(optional_verify["copy_report"], language="shell")
-                        st.caption("OAM already creates its own COG. Use this only if you also need a local COG copy for another workflow.")
+            st.caption("Do not create a local COG just for OAM. OAM generates its own COG after upload; a local copy can increase file size, so preserve and upload the original when it passes preflight.")
                     except ValueError as exc:
                         st.error(str(exc))
 
