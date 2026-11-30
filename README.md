@@ -43,7 +43,7 @@ The Local preparation tab is report-driven. It works even when this Streamlit ap
 
 1. Paste the full raster path, for example `D:\orthobekasigeotiff.tif`.
 2. Open QGIS / OSGeo4W Shell on the Windows computer that contains the file.
-3. Run the generated GDAL version and COG-driver checks.
+3. Run the generated GDAL version check.
 4. Run the generated report-save command. It writes the complete raw JSON to `%USERPROFILE%\gdal-report.json`. Then run the clipboard command to copy that file's contents.
 5. Return to Streamlit and paste directly into the report box. Do not paste through Word, ChatGPT, or another editor. If the clipboard is empty, open the JSON file in Notepad, press Ctrl+A then Ctrl+C, and paste directly into Streamlit. Run the PowerShell file-size command and enter the exact number of bytes.
 6. Review the GDAL report and OAM checks: report-to-path match, affine georeferencing, dimensions, CRS, bands/types, per-band NoData, extent, compression, overviews, product type, decoded-size estimate, and the upstream default 100 GiB upload ceiling.
@@ -52,13 +52,13 @@ The Local preparation tab is report-driven. It works even when this Streamlit ap
 
 ### What OAM actually requires
 
-The current upstream uploader defaults to a **100 GiB** upload ceiling for GeoTIFF input; deployments can override this setting. Its processing pipeline then validates the raster, creates a COG, extracts metadata, and registers the STAC Item. A prebuilt local COG is therefore **not required** when the source is already a valid GeoTIFF with a CRS. If the source is another raster format or needs a verified CRS assignment, the app generates a separate COG GeoTIFF conversion command; otherwise a local COG copy is optional.
+The current upstream uploader defaults to a **100 GiB** upload ceiling for GeoTIFF input; deployments can override this setting. Its processing pipeline then validates the raster, creates a COG, extracts metadata, and registers the STAC Item. A prebuilt local COG is therefore **not required** when the source is already a valid GeoTIFF with a CRS. If the source is another raster format or needs a verified CRS assignment, the app generates a separate plain GeoTIFF copy command (no forced compression or overview generation); re-check the output's file size and report before upload. Do not convert a valid GeoTIFF just to create a local COG: OAM creates its own COG.
 
 OAM's pipeline accepts visual, multispectral, SAR, elevation, and pseudocolor products. Three-band 8-bit imagery is detected as visual; a four-band image is only treated as visual when its fourth band is recognised as alpha. The pipeline keeps other products' native data and converts them losslessly. Eligible 8-bit RGB(A) visual imagery is converted to a JPEG quality-90 display COG; OAM retains the original upload separately.
 
 The pipeline calculates GSD from the raster's pixel size and CRS and derives the published footprint from the raster mask or extent. The local handoff therefore does not ask the user to invent GSD or draw a STAC geometry. The acquisition date, producer, platform, title, and license still need human confirmation.
 
-The decoded-size budget is deployment-configurable. Current upstream defaults are 130 GB for lossless conversion paths and approximately 216.7 GB for the eligible lossy visual path; the actual deployment may differ. The 100 GiB upload ceiling is separate from decoded size; treat it as the active default unless the OAM deployment operator confirms an override.
+The decoded-size budget is deployment-configurable. Current upstream defaults are 130 GB for lossless conversion paths and approximately 288.9 GB for eligible lossy visual paths (130 / 0.45); the actual deployment may differ. The local workbench warns at 90 GiB and fails its default upload-size check above 100 GiB. The 100 GiB upload ceiling is separate from decoded size; treat it as the active default unless the OAM deployment operator confirms an override.
 
 **Privacy and publication safeguards:** the user sends the pasted path, GDAL JSON report, and file size to the Streamlit app; the report may contain local paths and embedded metadata, so review it before pasting. Raster bytes remain on the user's computer. The OAM prefill URL contains metadata only, never a local path or local source_url. The app does not store OAM credentials, upload files, or publish imagery automatically.
 
