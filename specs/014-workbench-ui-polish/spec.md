@@ -1,7 +1,7 @@
 # Feature Specification: Workbench UI Polish
 
-**Status:** Revised implementation  
-**Branch:** `feat/ui-polish-workbench`  
+**Status:** Revised implementation; verification pending  
+**Branch:** `fix/workflow-navigation-no-cards`  
 **Baseline:** `main` at request time
 
 ## Outcome
