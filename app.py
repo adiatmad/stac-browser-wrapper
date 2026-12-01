@@ -1444,7 +1444,16 @@ st.set_page_config(page_title="STAC Imagery Workbench", layout="wide", initial_s
 
 st.title("STAC Imagery Workbench")
 st.markdown("Discover satellite and aerial imagery, inspect coverage, and prepare mapping or OpenAerialMap handoffs.")
-st.caption("A focused, local-first workflow: discover sources or prepare imagery you already have.")
+
+intro_columns = st.columns(2)
+with intro_columns[0]:
+    with st.container(border=True):
+        st.markdown("### Discover & map")
+        st.caption("Find imagery from STAC catalogs or public S3 folders. Inspect footprints, filter scenes, and prepare mapping or OAM handoffs.")
+with intro_columns[1]:
+    with st.container(border=True):
+        st.markdown("### Local preparation")
+        st.caption("Check a GeoTIFF on your own computer with GDAL. Review the report and upload manually to OAM when ready.")
 
 active_workflow = ui.tabs(
     options=["Discover & map", "Local preparation"],
@@ -1459,18 +1468,18 @@ if active_workflow == "Local preparation":
     st.caption(
         "Run a local raster preflight, review the result, and continue to the official OAM uploader when ready."
     )
-    with st.container(border=True):
-        st.markdown("**Your workflow**")
-        step_columns = st.columns(3)
-        with step_columns[0]:
-            st.markdown("**1 · Inspect locally**")
-            st.caption("Run the generated GDAL command in OSGeo4W Shell.")
-        with step_columns[1]:
-            st.markdown("**2 · Review report**")
-            st.caption("Paste GDAL metadata and the exact file size for checks.")
-        with step_columns[2]:
-            st.markdown("**3 · Upload manually**")
-            st.caption("Use OAM's uploader only after reviewing the preflight.")
+    st.markdown("#### Three-step preflight")
+    step_columns = st.columns(3)
+    stage_content = [
+        ("01", "Inspect", "Run the generated GDAL command in OSGeo4W Shell."),
+        ("02", "Validate", "Paste metadata and file size to check the raster."),
+        ("03", "Publish manually", "Continue to OAM only after reviewing the results."),
+    ]
+    for column, (number, heading, description) in zip(step_columns, stage_content):
+        with column:
+            with st.container(border=True):
+                st.markdown(f"**{number} · {heading}**")
+                st.caption(description)
     st.warning(
         "Privacy boundary: the hosted app receives only the path and report you paste—not your raster bytes. "
         "Reports may contain local paths or metadata; review before pasting. Commands run on the Windows computer "
@@ -1490,8 +1499,10 @@ if active_workflow == "Local preparation":
         st.error("Use the full absolute Windows path copied from File Explorer, for example D:\\orthomosaic.tif.")
     elif source_value:
         shell_commands = build_osgeo4w_commands(source_value)
-        st.markdown("**2 · Open OSGeo4W Shell and run this one-line command**")
-        st.caption(
+        with st.container(border=True):
+            st.markdown("**Run local inspection**")
+            st.markdown("**2 · Open OSGeo4W Shell and run this one-line command**")
+            st.caption(
             "Open OSGeo4W Shell from the Windows Start menu. You do not need to start Streamlit locally; "
             "this single command runs directly against your local raster."
         )
@@ -1502,9 +1513,12 @@ if active_workflow == "Local preparation":
             "Return to Streamlit and paste the clipboard contents directly into the report box. "
             "Do not paste through Word, ChatGPT, or another editor. If clipboard copying fails, "
             "open %USERPROFILE%\\gdal-report.json in File Explorer and copy its contents from Notepad."
-        )
+            )
+        st.caption("This command runs on your Windows computer. The hosted app never reads your local raster.")
 
-    with st.form("oam_gdal_report_form", clear_on_submit=False):
+    with st.container(border=True):
+        st.markdown("**Review the report**")
+        with st.form("oam_gdal_report_form", clear_on_submit=False):
         report_text = st.text_area(
             "3 · Paste the complete gdalinfo -json report",
             height=260,
@@ -1516,7 +1530,7 @@ if active_workflow == "Local preparation":
             placeholder="Paste the number printed by the PowerShell command",
             key="osgeo4w_file_size_bytes",
         )
-        analyse_report = st.form_submit_button("Analyse GDAL report", type="primary")
+            analyse_report = st.form_submit_button("Analyse GDAL report", type="primary")
 
     if analyse_report:
         st.session_state.pop("osgeo4w_oam_prefill", None)
