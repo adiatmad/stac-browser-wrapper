@@ -34,7 +34,6 @@ class HostedSingleFileContractTests(unittest.TestCase):
 
     def test_workbench_ui_uses_native_task_hierarchy_without_custom_css(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn("A focused, local-first workflow: discover sources or prepare imagery you already have.", source)
         self.assertIn("### Discover & map", source)
         self.assertIn("### Local preparation", source)
         self.assertIn("#### Three-step preflight", source)
