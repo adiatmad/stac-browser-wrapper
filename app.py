@@ -1457,7 +1457,7 @@ if active_workflow == "Discover & map":
     st.caption(
         "Find imagery from STAC catalogs or public S3 folders, inspect footprints, "
         "and prepare mapping or OAM handoffs."
-)
+    )
 
 if active_workflow == "Local preparation":
     st.header("Local geospatial imagery preparation")
