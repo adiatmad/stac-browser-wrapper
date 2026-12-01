@@ -1445,22 +1445,18 @@ st.set_page_config(page_title="STAC Imagery Workbench", layout="wide", initial_s
 st.title("STAC Imagery Workbench")
 st.markdown("Discover satellite and aerial imagery, inspect coverage, and prepare mapping or OpenAerialMap handoffs.")
 
-intro_columns = st.columns(2)
-with intro_columns[0]:
-    with st.container(border=True):
-        st.markdown("### Discover & map")
-        st.caption("Find imagery from STAC catalogs or public S3 folders. Inspect footprints, filter scenes, and prepare mapping or OAM handoffs.")
-with intro_columns[1]:
-    with st.container(border=True):
-        st.markdown("### Local preparation")
-        st.caption("Check a GeoTIFF on your own computer with GDAL. Review the report and upload manually to OAM when ready.")
-
 active_workflow = ui.tabs(
     options=["Discover & map", "Local preparation"],
     value="Discover & map",
     label="Workflow",
     variant="line",
     key="active-workflow-tabs",
+)
+
+if active_workflow == "Discover & map":
+    st.caption(
+        "Find imagery from STAC catalogs or public S3 folders, inspect footprints, "
+        "and prepare mapping or OAM handoffs."
 )
 
 if active_workflow == "Local preparation":
