@@ -1519,17 +1519,17 @@ if active_workflow == "Local preparation":
     with st.container(border=True):
         st.markdown("**Review the report**")
         with st.form("oam_gdal_report_form", clear_on_submit=False):
-        report_text = st.text_area(
-            "3 · Paste the complete gdalinfo -json report",
-            height=260,
-            placeholder="Paste the JSON copied by the OSGeo4W command, starting with { and ending with }.",
-            key="osgeo4w_gdalinfo_report",
-        )
-        file_size_text = st.text_input(
-            "File size in bytes",
-            placeholder="Paste the number printed by the PowerShell command",
-            key="osgeo4w_file_size_bytes",
-        )
+            report_text = st.text_area(
+                "3 · Paste the complete gdalinfo -json report",
+                height=260,
+                placeholder="Paste the JSON copied by the OSGeo4W command, starting with { and ending with }.",
+                key="osgeo4w_gdalinfo_report",
+            )
+            file_size_text = st.text_input(
+                "File size in bytes",
+                placeholder="Paste the number printed by the PowerShell command",
+                key="osgeo4w_file_size_bytes",
+            )
             analyse_report = st.form_submit_button("Analyse GDAL report", type="primary")
 
     if analyse_report:
