@@ -1503,18 +1503,18 @@ if active_workflow == "Local preparation":
             st.markdown("**Run local inspection**")
             st.markdown("**2 · Open OSGeo4W Shell and run this one-line command**")
             st.caption(
-            "Open OSGeo4W Shell from the Windows Start menu. You do not need to start Streamlit locally; "
-            "this single command runs directly against your local raster."
-        )
-        st.code(shell_commands["run_all"], language="shell")
-        st.caption(
-            "The command checks GDAL and COG-driver availability, saves the complete JSON report, "
-            "copies it to your clipboard, and prints the exact file size in bytes. "
-            "Return to Streamlit and paste the clipboard contents directly into the report box. "
-            "Do not paste through Word, ChatGPT, or another editor. If clipboard copying fails, "
-            "open %USERPROFILE%\\gdal-report.json in File Explorer and copy its contents from Notepad."
+                "Open OSGeo4W Shell from the Windows Start menu. You do not need to start Streamlit locally; "
+                "this single command runs directly against your local raster."
             )
-        st.caption("This command runs on your Windows computer. The hosted app never reads your local raster.")
+            st.code(shell_commands["run_all"], language="shell")
+            st.caption(
+                "The command checks GDAL and COG-driver availability, saves the complete JSON report, "
+                "copies it to your clipboard, and prints the exact file size in bytes. "
+                "Return to Streamlit and paste the clipboard contents directly into the report box. "
+                "Do not paste through Word, ChatGPT, or another editor. If clipboard copying fails, "
+                "open %USERPROFILE%\\gdal-report.json in File Explorer and copy its contents from Notepad."
+            )
+            st.caption("This command runs on your Windows computer. The hosted app never reads your local raster.")
 
     with st.container(border=True):
         st.markdown("**Review the report**")
