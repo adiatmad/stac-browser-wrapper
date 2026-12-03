@@ -20,7 +20,7 @@ A mapper can browse Planet's live event catalog, choose one event, inspect its s
 - Planet imagery is CC-BY-NC-4.0, attributed to Planet Labs PBC. The OSM waiver only applies to derived data/vector contributions for OSM; it does not make source imagery commercially reusable.
 - Event/collection layouts and sensors vary. The app follows advertised STAC links rather than requiring a fixed pre/post/sensor hierarchy.
 - Planet assets may include display-ready `visual`, analytic/pansharpened imagery and quality masks. Only a visual display TIFF/COG is eligible for automatic Planet OAM/preview source selection; masks and analytic assets are not silent fallbacks.
-- The existing HOT raster tile URL is tied to the Vantor collection. It is only emitted for Vantor items.
+- The existing HOT raster tile URL is tied to the Vantor collection and must only be emitted for Vantor items. Other providers may still be used in Tasking Manager/iD Editor and JOSM when the user supplies a compatible public XYZ/TMS tile URL template. A STAC catalog or COG asset URL is not itself a tile service.
 
 ## Acceptance criteria
 
@@ -32,14 +32,17 @@ A mapper can browse Planet's live event catalog, choose one event, inspect its s
 6. Parent labels such as `pre-event`, `post-event`, or `baseline` are normalized to PRE/POST; unrecognized phases remain unknown.
 7. Planet provider and CC-BY-NC-4.0 license are used as source-specific fallbacks only for Planet Disaster Data URLs when item/parent metadata omits them.
 8. Planet display selection prefers an explicitly visual TIFF/COG and never substitutes analytic or mask assets when no visual asset exists.
-9. The Vantor HOT TMS/JOSM URL is emitted only when every selected item is identified as Vantor; other providers receive an explanatory message instead.
-10. Existing generic STAC discovery, API search caps, non-Planet TIFF fallback, OAM duplicate checking, and user-controlled OAM submission remain intact.
-11. Focused regression tests and the existing full GitHub Actions suite pass. Live Source Cooperative fetch and actual OAM server-side ingestion remain separate external checks.
+9. The verified Vantor HOT XYZ/TMS URL is emitted only when every selected item is identified as Vantor.
+10. For any provider, the user can supply a public HTTPS XYZ/TMS tile template containing exactly one `{z}` or `{zoom}`, `{x}`, and `{y}` placeholder; the app generates compatible Tasking Manager/iD Editor and JOSM URL forms.
+11. Invalid, non-HTTPS, credential-bearing, or unsupported tile templates are rejected with a clear validation message.
+12. If no verified provider endpoint or custom tile template is available, the app explains that a STAC/COG URL is not a tile endpoint and does not fabricate one.
+13. Existing generic STAC discovery, API search caps, non-Planet TIFF fallback, OAM duplicate checking, and user-controlled OAM submission remain intact.
+14. Focused regression tests and the existing full GitHub Actions suite pass. Live Source Cooperative fetch and actual OAM server-side ingestion remain separate external checks.
 
 ## Non-goals
 
 - Downloading or copying Planet imagery into the GitHub repository.
-- Building a tile server, generating XYZ/TMS URLs from COGs, or adding a Planet-specific backend.
+- Hosting a tile server or generating XYZ/TMS tiles directly from COGs. A source must already expose a compatible tile endpoint.
 - Automatically submitting imagery to OAM.
 - Supporting every Planet product type as an OAM-ready source; analytic and mask assets remain available through their STAC metadata but are not silently passed as display imagery.
 - Crawling the entire global Planet catalog in one operation.
