@@ -34,7 +34,7 @@ A mapper can browse Planet's live event catalog, choose one event, inspect its s
 8. Planet display selection prefers an explicitly visual TIFF/COG and never substitutes analytic or mask assets when no visual asset exists.
 9. The verified Vantor HOT XYZ/TMS URL is emitted only when every selected item is identified as Vantor.
 10. For any provider, the user can supply a public HTTPS XYZ/TMS tile template containing exactly one `{z}` or `{zoom}`, `{x}`, and `{y}` placeholder; the app generates compatible Tasking Manager/iD Editor and JOSM URL forms.
-11. Invalid, non-HTTPS, credential-bearing, or unsupported tile templates are rejected with a clear validation message.
+11. Invalid, non-HTTPS, username/password-bearing, or unsupported tile templates are rejected with a clear validation message.
 12. If no verified provider endpoint or custom tile template is available, the app explains that a STAC/COG URL is not a tile endpoint and does not fabricate one.
 13. Existing generic STAC discovery, API search caps, non-Planet TIFF fallback, OAM duplicate checking, and user-controlled OAM submission remain intact.
 14. Focused regression tests and the existing full GitHub Actions suite pass. Live Source Cooperative fetch and actual OAM server-side ingestion remain separate external checks.
