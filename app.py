@@ -1357,8 +1357,8 @@ def bbox_intersects(item_bbox, filter_bbox) -> bool:
 def fetch_json(
     url: str,
     failures: list[dict] | None = None,
-    max_attempts: int = 3,
-    timeout: tuple[int, int] = (5, 30),
+    max_attempts: int = 2,
+    timeout: tuple[int, int] = (5, 20),
 ):
     """Fetch STAC JSON with bounded retries for transient network/server failures.
 
