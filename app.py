@@ -1204,6 +1204,23 @@ def extract_real_stac_url(browser_url: str) -> str:
         real_url = "https://" + real_url
     return real_url
 
+
+def normalize_planet_disaster_browser_url(url: str) -> str:
+    """Convert Source Cooperative event browser pages into their STAC catalog URLs."""
+    try:
+        parsed = urlsplit(str(url or "").strip())
+    except ValueError:
+        return str(url or "").strip()
+    if parsed.scheme != "https" or parsed.netloc.casefold() not in {"source.coop", "www.source.coop"}:
+        return str(url or "").strip()
+    path = parsed.path.rstrip("/")
+    if path == "/planet/disasterdata":
+        return PLANET_DISASTER_CATALOG_URL
+    match = re.fullmatch(r"/planet/disasterdata/([a-z0-9][a-z0-9-]*)", path, re.IGNORECASE)
+    if match:
+        return f"https://data.source.coop/planet/disasterdata/{match.group(1)}/catalog.json"
+    return str(url or "").strip()
+
 def resolve_relative_url(base_url: str, relative_url: str) -> str:
     if relative_url.startswith(('http://', 'https://')):
         return relative_url
@@ -2006,7 +2023,7 @@ elif active_workflow == "Discover & map":
     if source_mode == "STAC catalog / item":
         with st.container(border=True):
             st.subheader("STAC catalog or item")
-            st.caption("Choose a public catalog from the directory, or paste a STAC catalog or item URL.")
+            st.caption("Choose a public catalog, paste a STAC catalog or item URL, or paste a Source Cooperative Planet Disaster Data event page URL.")
             if "stac_catalog_url" not in st.session_state:
                 st.session_state["stac_catalog_url"] = DEFAULT_SAMPLE_URL
             with st.expander("Find a public STAC catalog", expanded=False):
@@ -2059,7 +2076,7 @@ elif active_workflow == "Discover & map":
             )
 
     if source_mode == "STAC catalog / item" and root_url_input:
-        real_url = extract_real_stac_url(root_url_input)
+        real_url = normalize_planet_disaster_browser_url(extract_real_stac_url(root_url_input))
         event_prefix = extract_event_name_from_url(real_url)
 
         if real_url != st.session_state["last_processed_url"]:
