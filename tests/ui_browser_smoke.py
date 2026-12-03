@@ -76,6 +76,7 @@ def exercise_stac_discovery(page) -> None:
         wait_for_streamlit_idle(page)
 
     expect(catalog_url).to_have_value(sample_catalog_url, timeout=30_000)
+    expect(page.get_by_role("button", name="Browse Planet Disaster Data events")).to_be_visible()
 
     page.get_by_role("tab", name="OpenAerialMap").click()
     page.locator("summary").filter(has_text="Grytdalen Tjern").click()
