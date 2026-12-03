@@ -8,7 +8,9 @@
 - [x] Add and test Planet visual asset selection and mask/analytic exclusion.
 - [x] Add Planet event picker and enforce global-root selection boundary.
 - [x] Apply a 250-Item cap to selected Planet event crawls.
-- [x] Restrict Vantor TMS/JOSM output to Vantor scenes.
+- [x] Restrict the verified Vantor HOT TMS/JOSM endpoint to Vantor scenes.
+- [x] Add provider-agnostic public XYZ/TMS URL template input and validation for Tasking Manager/iD Editor and JOSM.
+- [x] Document the boundary that STAC/COG URLs are not tile endpoints and require an existing tile service.
 - [x] Update README and feature specification.
 - [x] Stabilize browser smoke coverage against the live OpenGeo directory and assert the Planet entry point is visible.
 - [x] Run the 82-test unit suite, UI dependency compatibility, desktop/mobile browser smoke, and complete diff review.
