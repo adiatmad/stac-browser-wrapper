@@ -1757,7 +1757,7 @@ if active_workflow == "Discover & map":
     )
 
 if active_workflow == "Local preparation":
-    st.header("Local geospatial imagery preparation")
+    st.header("Local imagery preparation")
     st.caption(
         "Run a local raster preflight, review the result, and continue to the official OAM uploader when ready."
     )
@@ -1770,13 +1770,14 @@ if active_workflow == "Local preparation":
     ]
     for column, (number, heading, description) in zip(step_columns, stage_content):
         with column:
-            with st.container(border=True):
+            with st.container():
                 st.markdown(f"**{number} · {heading}**")
                 st.caption(description)
-    st.warning(
-        "Privacy boundary: the hosted app receives only the path and report you paste—not your raster bytes. "
-        "Reports may contain local paths or metadata; review before pasting. Commands run on the Windows computer "
-        "that holds the imagery, in QGIS / OSGeo4W Shell."
+    st.markdown("**Privacy boundary**")
+    st.caption(
+        "The hosted app receives only the path and report you paste—not your raster bytes. "
+        "Reports may contain local paths or metadata; review before pasting. Commands run "
+        "on the Windows computer that holds the imagery, in QGIS / OSGeo4W Shell."
     )
 
     source_path = st.text_input(
@@ -1792,7 +1793,7 @@ if active_workflow == "Local preparation":
         st.error("Use the full absolute Windows path copied from File Explorer, for example D:\\orthomosaic.tif.")
     elif source_value:
         shell_commands = build_osgeo4w_commands(source_value)
-        with st.container(border=True):
+        with st.container():
             st.markdown("**Run local inspection**")
             st.markdown("**2 · Open OSGeo4W Shell and run this one-line command**")
             st.caption(
@@ -1809,7 +1810,7 @@ if active_workflow == "Local preparation":
             )
             st.caption("This command runs on your Windows computer. The hosted app never reads your local raster.")
 
-    with st.container(border=True):
+    with st.container():
         st.markdown("**Review the report**")
         with st.form("oam_gdal_report_form", clear_on_submit=False):
             report_text = st.text_area(
