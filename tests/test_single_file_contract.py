@@ -213,7 +213,7 @@ Band 3 Block=20x10 Type=Byte, ColorInterp=Blue
         self.assertIn('"Usable GeoTIFFs"', source)
         self.assertIn('m1, m2, m3, m4 = st.columns(4)', source)
         self.assertIn('st.header("Prepare a handoff")', source)
-        self.assertIn('st.header("Local geospatial imagery preparation")', source)
+        self.assertIn('st.header("Local imagery preparation")', source)
         self.assertIn('key="preflight_path"', source)
         self.assertIn('st.form_submit_button("Analyse GDAL report", type="primary")', source)
         self.assertIn('gdalinfo -json', source)
