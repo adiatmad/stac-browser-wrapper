@@ -1,35 +1,38 @@
 # Feature Specification: Workbench UI Polish
 
-**Status:** Integrated into Planet Disaster Data workbench branch  
-**Branch:** `feat/planet-disaster-catalog-navigation`  
-**Baseline:** `main` at request time
+**Status:** Revised for calmer visual design  
+**Branch:** `feat/planet-disaster-catalog-navigation`
 
 ## Outcome
-Make the two workflow destinations and the local-preparation sequence easier to scan, without forcing a theme or changing technical behavior.
+Make the workbench easier to scan and more comfortable for extended desktop use while retaining a responsive, usable mobile layout. The product is a practical geospatial tool, not a marketing landing page.
 
-## Design
-- Preserve native Streamlit styling and existing shadcn Components V2.
-- Keep the existing two workflow tabs and conditional rendering.
-- Add a concise product description and clarify local-first scope.
-- Use the existing workflow tabs as the only workflow navigation; avoid duplicate bordered summary cards.
-- Show a concise description for the active discovery workflow only.
-- In Local preparation, present a numbered three-stage preflight in separate bordered cards.
-- Group the command-generation area and report-submission form as distinct task panels.
-- Group source-mode selection and add one short instruction to clarify its purpose.
-- Use border containers and native headings/captions; no injected CSS, fonts, palette, dependencies, or custom frontend.
-- Keep copy practical, avoid decorative hero/graphics, and preserve mobile reflow.
+## Design direction
+- Use a restrained light theme: soft neutral page background, white content surfaces, dark readable text, and one muted teal action color.
+- Keep visual hierarchy content-led: clear page and section headings, consistent 4/8px spacing rhythm, and readable line lengths.
+- Prefer native Streamlit controls and metrics over decorative cards and custom component styling.
+- Remove unnecessary borders around the primary source-selection flow; retain grouping only where it clarifies a distinct task.
+- Keep one primary action per task area; secondary actions remain visually quiet.
+- Avoid gradients, saturated panels, excessive badges, heavy shadows, decorative animation, and dense blocks of helper text.
+- Preserve existing workflow names, widget keys, source choices, map behavior, and OAM safety boundaries.
+- Errors must explain what failed, whether results are partial, and how to recover. Failed network requests must offer an explicit retry.
+
+## Accessibility and responsive behavior
+- Maintain readable text contrast (WCAG AA target of 4.5:1 for normal text).
+- Keep labels visible; do not rely on placeholders as labels.
+- Allow long URLs and identifiers to wrap without clipping.
+- Preserve native keyboard focus and control semantics.
+- Keep the layout usable at desktop and narrow mobile widths without horizontal overflow.
 
 ## Acceptance criteria
-1. Title/description tell users the app supports imagery discovery, inspection, and mapping/OAM handoffs.
-2. Workflow navigation appears once, without redundant summary cards; the active discovery workflow has a concise contextual description.
-3. Local preparation shows a numbered three-stage preflight before its path input, with distinct command and report panels.
-4. The privacy boundary clearly says raster bytes stay on the user's computer and that pasted reports may contain sensitive paths/metadata.
-5. Source choices are visually grouped and explained without changing their widget key or options.
-6. No global CSS, new dependency, external request, widget-key change, or workflow behavior change.
-7. Browser smoke checks verify the active workflow description and ensure the redundant summary-card headings are absent.
-8. Browser smoke checks verify the three stages at desktop and mobile widths and retain no-overflow checks; unit tests and desktop/mobile browser smoke checks pass. Screenshots are reviewed where artifacts are available.
+1. The page uses a calm, low-saturation light theme with a neutral background, clear text, and a single muted teal accent.
+2. Discovery metrics use a consistent native visual treatment rather than visually dominant dashboard cards.
+3. Source-mode and STAC source selection are grouped without redundant bordered panels.
+4. Existing workflow tabs, source choices, widget keys, map interactions, and OAM handoff behavior remain unchanged.
+5. Failed STAC requests are explained with a visible retry path and an expandable list of affected URLs.
+6. Desktop and mobile browser smoke checks pass, including no horizontal overflow.
+7. Existing unit tests and the UI smoke suite pass.
 
 ## Non-goals
-- Rework the discovery flow or OAM validation logic.
-- Change source-selection options, network behavior, STAC discovery, map filtering, duplicate checks, export, or publication.
-- Add new theme colors, custom CSS, animation, fonts, or framework.
+- Rebuild the application in another frontend framework.
+- Add a component library, fonts, icon package, animation system, or runtime dependency.
+- Change discovery limits, source licensing, map filtering, duplicate checking, export, or publication behavior.
