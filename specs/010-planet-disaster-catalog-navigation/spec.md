@@ -9,15 +9,18 @@ The workbench can crawl static STAC catalogs, but pointing it at Planet's global
 
 ## User outcome
 
-A mapper can browse Planet's live event catalog, choose one event, inspect its scene imagery within a clear safety cap, distinguish pre/post-event scenes where the hierarchy advertises that context, and prepare an accurate OAM handoff without downloading imagery or generating an unsupported HOT tile URL.
+A mapper can browse Planet or Vantor's live event catalog, choose one event, inspect its scene imagery within a clear safety cap, distinguish pre/post-event scenes where the hierarchy advertises that context, and prepare an accurate OAM handoff without downloading imagery or generating an unsupported HOT tile URL.
 
 ## Evidence and decisions
 
 - Planet root: https://data.source.coop/planet/disasterdata/catalog.json
+- Vantor Open Data root: https://vantor-opendata.s3.amazonaws.com/events/catalog.json
 - Bhutan event: https://data.source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29/catalog.json
 - Source Cooperative documents the global root as a Portolan/STAC catalog whose child links represent self-contained event catalogs; new events are added as child catalogs.
 - This is static STAC, not an Item Search API. Event navigation follows advertised `rel=child` links, not guessed slugs or a global recursive crawl.
 - Planet imagery is CC-BY-NC-4.0, attributed to Planet Labs PBC. The OSM waiver only applies to derived data/vector contributions for OSM; it does not make source imagery commercially reusable.
+- Vantor Open Data is a public event-based STAC catalog. Its imagery is licensed CC-BY-NC-4.0; use Vantor attribution and retain the non-commercial restriction.
+- The Vantor root exposes event collections/catalogs through STAC links. Event selection accepts same-origin HTTPS `rel=child` and `rel=collection` links under `/events/`; the global root is never crawled.
 - Event/collection layouts and sensors vary. The app follows advertised STAC links rather than requiring a fixed pre/post/sensor hierarchy.
 - Planet assets may include display-ready `visual`, analytic/pansharpened imagery and quality masks. Only a visual display TIFF/COG is eligible for automatic Planet OAM/preview source selection; masks and analytic assets are not silent fallbacks.
 - The existing HOT raster tile URL is tied to the Vantor collection and must only be emitted for Vantor items. Other providers may still be used in Tasking Manager/iD Editor and JOSM when the user supplies a compatible public XYZ/TMS tile URL template. A STAC catalog or COG asset URL is not itself a tile service.
@@ -37,7 +40,10 @@ A mapper can browse Planet's live event catalog, choose one event, inspect its s
 11. Invalid, non-HTTPS, username/password-bearing, or unsupported tile templates are rejected with a clear validation message.
 12. If no verified provider endpoint or custom tile template is available, the app explains that a STAC/COG URL is not a tile endpoint and does not fabricate one.
 13. Existing generic STAC discovery, API search caps, non-Planet TIFF fallback, OAM duplicate checking, and user-controlled OAM submission remain intact.
-14. Focused regression tests and the existing full GitHub Actions suite pass. Live Source Cooperative fetch and actual OAM server-side ingestion remain separate external checks.
+14. The Vantor root preset presents a dropdown from validated same-origin HTTPS `rel=child` or `rel=collection` links under `/events/`; external, insecure, and unrelated links are ignored.
+15. Selected Vantor event discovery is capped at 250 Items and uses Vantor provider / CC-BY-NC-4.0 fallbacks only when event metadata omits them.
+16. OAM remote handoff passes the direct public GeoTIFF as `source_url` and the STAC Item as `external_url` in the documented URL fragment; local file workflow continues to omit `source_url`.
+17. Focused regression tests and the existing full GitHub Actions suite pass. Live Vantor/Source Cooperative fetch and actual OAM server-side ingestion remain separate external checks.
 
 ## Non-goals
 
