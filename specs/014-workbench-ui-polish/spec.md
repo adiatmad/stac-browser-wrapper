@@ -9,6 +9,7 @@ Make the workbench easier to scan and more comfortable for extended desktop use 
 ## Design direction
 - Use a restrained light theme: soft neutral page background, white content surfaces, dark readable text, and one muted teal action color.
 - Keep visual hierarchy content-led: clear page and section headings, consistent 4/8px spacing rhythm, and readable line lengths.
+- Make the active workflow unmistakable with a prominent section heading directly below the workflow tabs: “Discover imagery & map” or “Prepare local imagery”.
 - Prefer native Streamlit controls and metrics over decorative cards and custom component styling.
 - Remove unnecessary borders around source selection, the three-stage preflight, and report/command panels; use headings and whitespace to group tasks.
 - Keep one primary action per task area; secondary actions remain visually quiet.
@@ -29,7 +30,7 @@ Make the workbench easier to scan and more comfortable for extended desktop use 
 1. The page uses a calm, low-saturation light theme with a neutral background, clear text, and a single muted teal accent.
 2. Discovery metrics use a consistent native visual treatment rather than visually dominant dashboard cards.
 3. Source-mode and STAC source selection are grouped without redundant bordered panels.
-4. Local preparation uses a compact heading, an unboxed three-stage overview, and quieter privacy guidance.
+4. Each workflow has a prominent, descriptive section heading below the tabs; local preparation retains an unboxed three-stage overview and quieter privacy guidance.
 5. Existing workflow tabs, source choices, widget keys, map interactions, and OAM handoff behavior remain unchanged.
 6. Failed STAC requests are explained with a visible retry path and an expandable list of affected URLs.
 7. Desktop and mobile browser smoke checks pass, including no horizontal overflow.
