@@ -1205,6 +1205,37 @@ def extract_real_stac_url(browser_url: str) -> str:
     return real_url
 
 
+def build_editor_tile_urls(tile_url_template: str) -> tuple[str, str]:
+    """Validate a public XYZ/TMS template and return iD/Tasking Manager and JOSM URLs.
+
+    The source must already expose a tile service. A STAC Item or COG URL alone
+    is not a tile template and cannot be converted into tiles by this app.
+    """
+    template = (tile_url_template or "").strip()
+    try:
+        parts = urlsplit(template)
+        hostname = parts.hostname
+    except ValueError as exc:
+        raise ValueError("Enter a valid HTTPS tile URL template.") from exc
+
+    if parts.scheme.lower() != "https" or not hostname or parts.username or parts.password:
+        raise ValueError("The tile URL must be an absolute public HTTPS URL.")
+
+    placeholders = re.findall(r"\\{([^{}]+)\\}", template)
+    if placeholders.count("x") != 1 or placeholders.count("y") != 1:
+        raise ValueError("The template must contain exactly one {x} and one {y} placeholder.")
+    if placeholders.count("z") + placeholders.count("zoom") != 1:
+        raise ValueError("The template must contain exactly one {z} or {zoom} placeholder.")
+    if any(name not in {"x", "y", "z", "zoom"} for name in placeholders):
+        raise ValueError("Only {z}/{zoom}, {x}, and {y} placeholders are supported.")
+    if " " in template:
+        raise ValueError("The tile URL template cannot contain spaces.")
+
+    tasking_manager_url = template.replace("{zoom}", "{z}")
+    josm_url = "tms:" + template.replace("{z}", "{zoom}")
+    return tasking_manager_url, josm_url
+
+
 def normalize_planet_disaster_browser_url(url: str) -> str:
     """Convert Source Cooperative event browser pages into their STAC catalog URLs."""
     try:
@@ -2315,7 +2346,7 @@ elif active_workflow == "Discover & map":
             ])
 
             with tab_tm:
-                st.info("These links let HOT Tasking Manager, iD Editor, and JOSM stream selected imagery as a tracing background.")
+                st.info("Use the verified HOT tile endpoint for Vantor, or provide a compatible public XYZ/TMS tile URL for any other imagery source.")
                 
                 mosaic_tab_pre, mosaic_tab_post, mosaic_tab_all = st.tabs([
                     f"PRE-Event Baseline ({len(pre_items)} scenes)", 
@@ -2327,36 +2358,49 @@ elif active_workflow == "Discover & map":
                     if not items:
                         st.info(f"No {category_name} images found in this selection.")
                         return
-                    
-                    ids = [item["provider_item_id"] for item in items if item.get("provider_item_id")]
-                    if not ids:
-                        st.warning("Could not extract STAC Item IDs for the selected scenes.")
-                        return
-                        
+
+                    custom_template = st.text_input(
+                        f"Custom XYZ/TMS tile URL for {category_name} scenes",
+                        placeholder="https://tiles.example.org/{z}/{x}/{y}.png",
+                        key=f"custom_tile_template_{category_name.lower()}",
+                        help="Paste a public HTTPS tile URL template. It must already serve the imagery or mosaic you want to use; a STAC catalog URL or COG asset URL alone is not a tile service.",
+                    )
                     providers = {str(item.get("provider") or "").casefold() for item in items}
-                    if providers != {"vantor"}:
-                        st.warning(
-                            "Instant Tasking Manager/JOSM tiles are currently available only for Vantor imagery. "
-                            "This source does not have a verified HOT raster collection endpoint; use the OAM handoff or its public STAC/COG URLs instead."
-                        )
+
+                    if custom_template.strip():
+                        try:
+                            tm_url, josm_url = build_editor_tile_urls(custom_template)
+                        except ValueError as exc:
+                            st.error(str(exc))
+                            return
+                        st.caption("Using your custom tile service. The URL is passed through; selected STAC Item IDs are not added automatically.")
+                    elif providers == {"vantor"}:
+                        ids = [item["provider_item_id"] for item in items if item.get("provider_item_id")]
+                        if not ids:
+                            st.warning("Could not extract STAC Item IDs for the Vantor scenes.")
+                            return
+                        ids_str = ",".join(ids)
+                        tm_url = f"https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"
+                        josm_url = f"tms:https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{zoom}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"
+                        st.caption("Using the verified HOT Vantor collection endpoint for these scenes.")
+                    else:
+                        st.info("No verified HOT tile endpoint is known for this source. Paste a compatible public XYZ/TMS URL template above. A public STAC or COG URL cannot be used directly as a tile template.")
                         return
 
-                    ids_str = ",".join(ids)
-
-                    tm_url = f"https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"
                     st.markdown("**1. For Tasking Manager & iD Editor:**")
-                    st.caption("Copy this URL and paste it directly into the 'Custom Imagery' field.")
+                    st.caption("Copy this XYZ URL and paste it into the editor's custom imagery field or the Tasking Manager imagery configuration.")
                     st.code(tm_url, language="text")
 
-                    josm_url = f"tms:https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{zoom}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"
                     st.markdown("**2. For JOSM Desktop Software:**")
                     st.caption("Go to Imagery > Imagery Preferences > + TMS, and paste this URL.")
                     st.code(josm_url, language="text")
-                    
-                    with st.expander("Advanced: View the exact image IDs in this layer"):
-                        st.markdown("The images will render in this exact order (top ID renders in front).")
-                        for idx, img_id in enumerate(ids, 1):
-                            st.markdown(f"`{idx}. {img_id}`")
+
+                    if not custom_template.strip() and providers == {"vantor"}:
+                        ids = [item["provider_item_id"] for item in items if item.get("provider_item_id")]
+                        with st.expander("Advanced: View the exact image IDs in this layer"):
+                            st.markdown("The images will render in this exact order (top ID renders in front).")
+                            for idx, img_id in enumerate(ids, 1):
+                                st.markdown(f"`{idx}. {img_id}`")
 
                 with mosaic_tab_pre:
                     render_instant_tms_workflow(pre_items, "PRE")
