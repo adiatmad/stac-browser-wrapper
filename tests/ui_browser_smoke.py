@@ -190,6 +190,13 @@ def main() -> None:
                 page.goto(BASE_URL, wait_until="domcontentloaded", timeout=60_000)
                 page.get_by_role("heading", name="STAC Imagery Workbench").wait_for()
                 page.get_by_role("heading", name="Choose an imagery source").wait_for()
+                page.get_by_role("tab", name="Discover & map").wait_for()
+                page.get_by_role("tab", name="Local preparation").wait_for()
+                page.get_by_text(
+                    "Find imagery from STAC catalogs or public S3 folders", exact=False
+                ).wait_for()
+                expect(page.get_by_role("heading", name="Discover & map")).to_have_count(0)
+                expect(page.get_by_role("heading", name="Local preparation")).to_have_count(0)
                 wait_for_streamlit_idle(page)
                 page.screenshot(
                     path=str(ARTIFACTS / "workbench-discover-desktop.png"),
@@ -200,6 +207,12 @@ def main() -> None:
                 local_tab = page.get_by_role("tab", name="Local preparation")
                 local_tab.click()
                 page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
+                expect(
+                    page.get_by_text(
+                        "Find imagery from STAC catalogs or public S3 folders", exact=False
+                    )
+                ).to_have_count(0)
+                expect(page.get_by_role("heading", name="Local preparation")).to_have_count(0)
                 for stage in ("01 · Inspect", "02 · Validate", "03 · Publish manually"):
                     page.get_by_text(stage, exact=True).wait_for()
                 assert page.get_by_role(
