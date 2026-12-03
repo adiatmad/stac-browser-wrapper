@@ -2039,6 +2039,10 @@ elif active_workflow == "Discover & map":
                     else:
                         st.info("No public catalog matches that search.")
         
+            pending_planet_event_url = st.session_state.pop("planet_event_to_open", None)
+            if pending_planet_event_url:
+                st.session_state["stac_catalog_url"] = pending_planet_event_url
+
             if st.button("Browse Planet Disaster Data events", key="browse-planet-disaster-data"):
                 st.session_state["stac_catalog_url"] = PLANET_DISASTER_CATALOG_URL
 
@@ -2074,7 +2078,7 @@ elif active_workflow == "Discover & map":
                 if selected_event.get("summary"):
                     st.caption(selected_event["summary"])
                 if st.button("Open selected event catalog", key="open-planet-disaster-event"):
-                    st.session_state["stac_catalog_url"] = selected_event["url"]
+                    st.session_state["planet_event_to_open"] = selected_event["url"]
                     st.rerun()
                 st.info("Choose an event to inspect its imagery. The global catalog is not crawled automatically.")
             else:
