@@ -207,7 +207,7 @@ def main() -> None:
 
                 local_tab = page.get_by_role("tab", name="Local preparation")
                 local_tab.click()
-                page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
+                page.get_by_role("heading", name="Local imagery preparation").wait_for()
                 expect(
                     page.get_by_text(
                         "Find imagery from STAC catalogs or public S3 folders", exact=False
@@ -228,7 +228,7 @@ def main() -> None:
                 discover_tab.focus()
                 discover_tab.press("Enter")
                 page.get_by_role("heading", name="Choose an imagery source").wait_for()
-                page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for(state="detached")
+                page.get_by_role("heading", name="Local imagery preparation").wait_for(state="detached")
                 wait_for_streamlit_idle(page)
 
                 page.set_viewport_size({"width": 390, "height": 844})
@@ -255,7 +255,7 @@ def main() -> None:
                 expect(page.get_by_role("textbox", name="Data Catalog URL:")).to_be_visible()
 
                 page.get_by_role("tab", name="Local preparation").click()
-                page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
+                page.get_by_role("heading", name="Local imagery preparation").wait_for()
                 for stage in ("01 · Inspect", "02 · Validate", "03 · Publish manually"):
                     page.get_by_text(stage, exact=True).wait_for()
                 page.wait_for_timeout(300)
