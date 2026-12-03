@@ -238,6 +238,8 @@ class STACDiscoveryTests(unittest.TestCase):
         self.assertEqual(item["license"], "CC-BY-NC-4.0")
         self.assertEqual(item["providers"][0]["name"], "Planet Labs PBC")
         self.assertEqual(item["phase"], "PRE")
+        post = merge({"properties": {"phase": "post-event"}})
+        self.assertEqual(post["phase"], "POST")
 
     def test_crawler_passes_parent_metadata_context_to_scene_items(self):
         crawl = self.helpers["crawl_stac"]

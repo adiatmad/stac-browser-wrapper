@@ -1274,7 +1274,7 @@ def extract_oam_metadata(
         "date_start": dt_display,
         "date_end": dt_display,
         "raw_datetime": raw_dt,
-        "phase": properties.get("phase") or properties.get("odp:phase") or context.get("phase", ""),
+        "phase": context.get("phase") or properties.get("phase") or properties.get("odp:phase") or "",
         "provider": guess_provider_name(item_data, item_url, context),
         "tags": "",
         "license_oam_default": stac_license or "",
