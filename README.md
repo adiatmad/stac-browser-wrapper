@@ -2,11 +2,11 @@
 
 A Streamlit application for working with STAC imagery metadata and preparing information for HOT OpenAerialMap (OAM) workflows.
 
-## Planet Disaster Data (Source Cooperative)
+## Disaster Data event catalogs (Planet and Vantor)
 
-In **STAC catalog / item**, choose **Browse Planet Disaster Data events** to load Planet's live disaster catalog. Select one event before discovery; the global root is intentionally not crawled as a whole. Selected event discovery is capped at 250 Items.
+In **STAC catalog / item**, choose **Browse Planet Disaster Data events** or **Browse Vantor Open Data events**. Each option loads its provider's live root STAC catalog and presents a dropdown of event catalogs advertised by that root. Select one event before discovery; neither global root is crawled as a whole. Selected event discovery is capped at 250 Items.
 
-Planet Crisis Response imagery is licensed **CC-BY-NC-4.0** (© Planet Labs PBC). Planet's OpenStreetMap waiver covers imagery-derived data and vector contributions to OSM; it does not grant commercial reuse of the original imagery. Review the license and metadata in the OAM handoff before submitting.
+Planet Crisis Response imagery is licensed **CC-BY-NC-4.0** (© Planet Labs PBC). Planet's OpenStreetMap waiver covers imagery-derived data and vector contributions to OSM; it does not grant commercial reuse of the original imagery. Vantor Open Data imagery is also licensed **CC-BY-NC-4.0**. Review the source license and metadata in the OAM handoff before submitting.
 
 The workbench uses an explicitly visual TIFF/COG for Planet display/OAM preparation. Analytic and quality-mask assets are not substituted when a visual asset is unavailable. For Tasking Manager/iD Editor and JOSM, the verified HOT Vantor tile endpoint is generated automatically for Vantor scenes. Other providers can use the same handoff workflow by supplying a public HTTPS XYZ/TMS tile URL template (with `{z}` or `{zoom}`, `{x}`, and `{y}` placeholders). The source must already expose a tile service: a STAC catalog URL or COG asset URL alone is not a tile endpoint, and this app does not host or generate tiles.
 
@@ -41,9 +41,9 @@ Python 3 and the packages listed in requirements.txt.
 
 The OAM handoff follows the current [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). Its documented fragment-prefill fields are title, provider, platform, license, acquisition_start, acquisition_end, sensor, contact, product_type, source_url, external_id, and external_url.
 
-The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff uses the documented URL fragment but deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
+The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
 
-For a remote import, source_url must be a public HTTPS URL that resolves directly to the GeoTIFF and remains valid through queueing and transfer. For a local file, choose Upload a file in the official uploader instead.
+For a remote import, **Prepare OAM v2 upload** passes the public HTTPS GeoTIFF URL as source_url and the STAC Item URL as external_url in the URL fragment. The current OAM uploader reads source_url from that fragment and automatically switches to remote-source confirmation mode; the user reviews metadata and confirms manually. See the upstream [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). A local file has no public source_url, so the Local preparation workflow correctly opens the uploader's file-upload path instead.
 
 ## Local geospatial imagery → OAM workflow
 
