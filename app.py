@@ -1751,13 +1751,14 @@ active_workflow = ui.tabs(
 )
 
 if active_workflow == "Discover & map":
+    st.header("Discover imagery & map")
     st.caption(
         "Find imagery from STAC catalogs or public S3 folders, inspect footprints, "
         "and prepare mapping or OAM handoffs."
     )
 
 if active_workflow == "Local preparation":
-    st.header("Local imagery preparation")
+    st.header("Prepare local imagery")
     st.caption(
         "Run a local raster preflight, review the result, and continue to the official OAM uploader when ready."
     )
