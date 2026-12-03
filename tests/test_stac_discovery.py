@@ -25,6 +25,7 @@ def load_helpers():
         "is_planet_disaster_catalog_url",
         "is_planet_disaster_root_url",
         "normalize_planet_disaster_browser_url",
+        "build_editor_tile_urls",
         "parse_planet_disaster_events",
         "merge_stac_metadata_context",
         "generate_tiff_url_from_stac",
@@ -332,6 +333,33 @@ class STACDiscoveryTests(unittest.TestCase):
         self.assertIsNone(helper({"assets": {"visual": {"href": "https://data.example.org/a.jpg", "roles": ["data"]}}}, item_url))
         malformed = {"assets": {"thumbnail": {"href": "https://[invalid", "roles": ["thumbnail"], "type": "image/jpeg"}}}
         self.assertIsNone(helper(malformed, item_url))
+
+
+    def test_provider_agnostic_tile_template_builds_editor_urls(self):
+        build = self.helpers["build_editor_tile_urls"]
+        tasking_manager, josm = build("https://tiles.example.org/{z}/{x}/{y}.png")
+        self.assertEqual(tasking_manager, "https://tiles.example.org/{z}/{x}/{y}.png")
+        self.assertEqual(josm, "tms:https://tiles.example.org/{zoom}/{x}/{y}.png")
+
+    def test_provider_agnostic_tile_template_normalizes_zoom_placeholder(self):
+        build = self.helpers["build_editor_tile_urls"]
+        tasking_manager, josm = build("https://tiles.example.org/{zoom}/{x}/{y}.png?style=visual")
+        self.assertEqual(tasking_manager, "https://tiles.example.org/{z}/{x}/{y}.png?style=visual")
+        self.assertEqual(josm, "tms:https://tiles.example.org/{zoom}/{x}/{y}.png?style=visual")
+
+    def test_provider_agnostic_tile_template_rejects_invalid_or_unsafe_urls(self):
+        build = self.helpers["build_editor_tile_urls"]
+        invalid_templates = [
+            "http://tiles.example.org/{z}/{x}/{y}.png",
+            "https://tiles.example.org/{z}/{x}.png",
+            "https://tiles.example.org/{z}/{x}/{y}/{zoom}.png",
+            "https://user:password@tiles.example.org/{z}/{x}/{y}.png",
+            "https://tiles.example.org/{z}/{x}/{y}/{time}.png",
+            "https://[invalid/{z}/{x}/{y}.png",
+        ]
+        for template in invalid_templates:
+            with self.subTest(template=template), self.assertRaises(ValueError):
+                build(template)
 
 
 if __name__ == "__main__":
