@@ -1221,7 +1221,7 @@ def build_editor_tile_urls(tile_url_template: str) -> tuple[str, str]:
     if parts.scheme.lower() != "https" or not hostname or parts.username or parts.password:
         raise ValueError("The tile URL must be an absolute public HTTPS URL.")
 
-    placeholders = re.findall(r"\\{([^{}]+)\\}", template)
+    placeholders = re.findall(r"\{([^{}]+)\}", template)
     if placeholders.count("x") != 1 or placeholders.count("y") != 1:
         raise ValueError("The template must contain exactly one {x} and one {y} placeholder.")
     if placeholders.count("z") + placeholders.count("zoom") != 1:
