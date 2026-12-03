@@ -76,9 +76,10 @@ class STACDiscoveryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.helpers = load_helpers()
+        cls.fetch_json = cls.helpers["fetch_json"]
 
     def test_fetch_json_retries_read_timeouts_before_succeeding(self):
-        fetch = self.helpers["fetch_json"]
+        fetch = self.__class__.fetch_json
         calls = []
 
         class Response:
@@ -109,7 +110,7 @@ class STACDiscoveryTests(unittest.TestCase):
         self.assertEqual(failures, [])
 
     def test_fetch_json_records_exhausted_failures_without_streamlit_warning(self):
-        fetch = self.helpers["fetch_json"]
+        fetch = self.__class__.fetch_json
         failures = []
 
         with patch.object(
