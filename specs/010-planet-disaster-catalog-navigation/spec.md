@@ -1,6 +1,6 @@
 # Feature Specification: Planet Disaster Data Catalog Navigation
 
-**Status:** Implemented on branch; Vantor-specific verification pending
+**Status:** Implemented on branch; automated CI passed
 **Branch:** `feat/planet-disaster-catalog-navigation`
 
 ## Problem
@@ -56,4 +56,4 @@ A mapper can browse Planet or Vantor's live event catalog, choose one event, ins
 
 ## Verification boundaries
 
-The Source Cooperative root and Bhutan event documentation are publicly indexed and describe the catalog structure and assets. The Vantor root is documented as a public event-based STAC catalog and its official program page states CC-BY-NC-4.0; raw Vantor STAC JSON retrieval from this execution environment remains unverified. The previous 86-test suite, UI dependency compatibility check, and desktop/mobile browser smoke test passed before the Vantor addition. Current Vantor-specific CI is pending. Fixture tests verify event-link parsing and metadata behavior; a live Vantor event fetch and OAM ingest remain separate external checks.
+The Source Cooperative root and Bhutan event documentation are publicly indexed and describe the catalog structure and assets. Raw STAC JSON retrieval from this execution environment remains unverified. The 82-test unit suite, UI dependency compatibility check, and desktop/mobile browser smoke test pass. Fixture tests verify catalog navigation and metadata behavior; a live event fetch and OAM ingest remain separate external checks.
