@@ -169,7 +169,8 @@ Band 3 Block=20x10 Type=Byte, ColorInterp=Blue
         ast.parse(source, filename="app.py")
         self.assertIn("import streamlit_shadcn_ui as ui", source)
         self.assertIn("ui.badge(", source)
-        self.assertIn("ui.metric_card(", source)
+        self.assertIn('st.metric("STAC items inspected"', source)
+        self.assertNotIn("ui.metric_card(", source)
         self.assertRegex(requirements, r"(?m)^streamlit>=1\.60\.0$")
         self.assertRegex(requirements, r"(?m)^streamlit-shadcn-ui>=1\.4\.0,<2\.0\.0$")
 
@@ -240,7 +241,7 @@ Band 3 Block=20x10 Type=Byte, ColorInterp=Blue
         self.assertIn("st.container(border=True)", s3_branch)
         self.assertIn("Public S3 bucket folder", s3_branch)
         self.assertNotIn("Data Catalog URL", s3_branch)
-        self.assertIn("st.container(border=True)", stac_branch)
+        self.assertIn("st.container()", stac_branch)
         self.assertIn("STAC catalog or item", stac_branch)
         self.assertIn("Data Catalog URL", stac_branch)
         self.assertNotIn("S3 bucket-browser URL", stac_branch)
