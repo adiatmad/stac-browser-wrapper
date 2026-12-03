@@ -10,6 +10,8 @@
 - [x] Add Vantor Open Data event picker with same-origin STAC child/collection link validation and a separate dropdown.
 - [x] Apply the same 250-Item cap and source-specific provider/license fallbacks to selected Vantor events.
 - [x] Verify OAM remote prefill uses `source_url` for the GeoTIFF and `external_url` for the STAC Item; keep local file handoff separate.
+- [ ] Run the updated full unit suite, UI dependency compatibility, and desktop/mobile browser smoke checks.
+- [ ] Verify the live Vantor root and at least one selected event catalog; raw endpoint access was unavailable during implementation.
 - [x] Apply a 250-Item cap to selected Planet event crawls.
 - [x] Restrict the verified Vantor HOT TMS/JOSM endpoint to Vantor scenes.
 - [x] Add provider-agnostic public XYZ/TMS URL template input and validation for Tasking Manager/iD Editor and JOSM.
