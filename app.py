@@ -1424,6 +1424,13 @@ def parse_planet_disaster_events(root_url: str, root_data: dict) -> list[dict]:
     return events
 
 
+@st.cache_data(show_spinner=False, ttl=600)
+def load_planet_disaster_events(root_url: str) -> list[dict]:
+    """Cache the small root catalog; the event catalog itself is crawled separately."""
+    root_data = fetch_json(root_url)
+    return parse_planet_disaster_events(root_url, root_data or {})
+
+
 def merge_stac_metadata_context(document: dict, inherited_context: dict | None = None) -> dict:
     """Inherit source metadata and phase labels down a static STAC catalog tree."""
     context = dict(inherited_context or {})
@@ -2065,8 +2072,7 @@ elif active_workflow == "Discover & map":
         crawl_url = real_url
         if is_planet_disaster_root_url(real_url):
             with st.spinner("Loading Planet disaster event catalog..."):
-                planet_root = fetch_json(real_url)
-            planet_events = parse_planet_disaster_events(real_url, planet_root or {})
+                planet_events = load_planet_disaster_events(real_url)
             if planet_events:
                 selected_event_index = st.selectbox(
                     "Planet disaster event",

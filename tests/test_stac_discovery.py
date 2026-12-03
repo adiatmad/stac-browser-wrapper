@@ -18,6 +18,9 @@ def load_helpers():
         "find_stac_search_endpoint",
         "build_stac_search_url",
         "find_stac_thumbnail_url",
+        "format_datetime_display",
+        "guess_provider_name",
+        "extract_oam_metadata",
         "resolve_relative_url",
         "is_planet_disaster_catalog_url",
         "is_planet_disaster_root_url",
@@ -33,6 +36,9 @@ def load_helpers():
     namespace = {
         "Any": object,
         "math": math,
+        "datetime": __import__("datetime").datetime,
+        "PLANET_DISASTER_LICENSE": "CC-BY-NC-4.0",
+        "PLANET_DISASTER_PROVIDER": "Planet Labs PBC",
         "urlsplit": urlsplit,
         "urlparse": __import__("urllib.parse", fromlist=["urlparse"]).urlparse,
         "urlunsplit": urlunsplit,
@@ -276,6 +282,14 @@ class STACDiscoveryTests(unittest.TestCase):
             "analytic": {"href": "analytic.tif", "roles": ["data"], "type": "image/tiff"},
             "udm": {"href": "udm.tif", "roles": ["data", "mask"], "type": "image/tiff"},
         }})[0])
+
+
+    def test_planet_oam_metadata_has_source_specific_provider_and_license_fallbacks(self):
+        extract = self.helpers["extract_oam_metadata"]
+        item_url = "https://data.source.coop/planet/disasterdata/bhutan-glof/items/scene.json"
+        metadata = extract(item_url, {"id": "scene-1", "properties": {}, "assets": {}}, "")
+        self.assertEqual(metadata["provider"], "Planet Labs PBC")
+        self.assertEqual(metadata["stac_license_reference"], "CC-BY-NC-4.0")
 
     def test_planet_root_is_not_an_event_catalog(self):
         is_root = self.helpers["is_planet_disaster_root_url"]
