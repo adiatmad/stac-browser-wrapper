@@ -3,6 +3,9 @@ import ast
 import math
 import re
 import unittest
+import time
+import requests
+from unittest.mock import patch
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 
 
@@ -34,6 +37,7 @@ def load_helpers():
         "merge_stac_metadata_context",
         "generate_tiff_url_from_stac",
         "crawl_stac",
+        "fetch_json",
     }
     body = [
         node for node in tree.body
@@ -58,7 +62,9 @@ def load_helpers():
         "urlencode": urlencode,
         "urljoin": urljoin,
         "re": re,
-        "fetch_json": lambda *_: None,
+        "fetch_json": lambda *_args, **_kwargs: None,
+        "requests": requests,
+        "time": time,
         "process_item_data": lambda *_: None,
         "st": type("FakeStreamlit", (), {"warning": staticmethod(lambda *_: None)}),
     }
@@ -70,6 +76,55 @@ class STACDiscoveryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.helpers = load_helpers()
+
+    def test_fetch_json_retries_read_timeouts_before_succeeding(self):
+        fetch = self.helpers["fetch_json"]
+        calls = []
+
+        class Response:
+            status_code = 200
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"type": "Catalog", "id": "event"}
+
+        def fake_get(url, timeout):
+            calls.append((url, timeout))
+            if len(calls) < 3:
+                raise requests.exceptions.ReadTimeout("slow object store")
+            return Response()
+
+        failures = []
+        with patch.object(requests, "get", side_effect=fake_get), patch.object(time, "sleep"):
+            result = fetch(
+                "https://data.source.coop/planet/disasterdata/event/catalog.json",
+                failures=failures,
+            )
+
+        self.assertEqual(result["id"], "event")
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(call[1] == (5, 30) for call in calls))
+        self.assertEqual(failures, [])
+
+    def test_fetch_json_records_exhausted_failures_without_streamlit_warning(self):
+        fetch = self.helpers["fetch_json"]
+        failures = []
+
+        with patch.object(
+            requests, "get", side_effect=requests.exceptions.ReadTimeout("still slow")
+        ) as get_mock, patch.object(time, "sleep"):
+            result = fetch(
+                "https://data.source.coop/planet/disasterdata/event/items/scene.json",
+                failures=failures,
+            )
+
+        self.assertIsNone(result)
+        self.assertEqual(get_mock.call_count, 3)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0]["attempts"], 3)
+        self.assertIn("still slow", failures[0]["error"])
 
     def test_registry_keeps_only_public_https_records(self):
         records = [
@@ -264,7 +319,7 @@ class STACDiscoveryTests(unittest.TestCase):
                 "id": "scene-1", "properties": {"datetime": "2026-10-27T00:00:00Z"}, "assets": {},
             },
         }
-        self.helpers["fetch_json"] = lambda url: fetched.get(url)
+        self.helpers["fetch_json"] = lambda url, **_kwargs: fetched.get(url)
         captured = []
         def capture_item(item_url, feature, tiff_links, oam_items, inherited_context=None):
             captured.append(inherited_context or {})
