@@ -92,7 +92,7 @@ class STACDiscoveryTests(unittest.TestCase):
 
         def fake_get(url, timeout):
             calls.append((url, timeout))
-            if len(calls) < 3:
+            if len(calls) < 2:
                 raise requests.exceptions.ReadTimeout("slow object store")
             return Response()
 
@@ -104,8 +104,8 @@ class STACDiscoveryTests(unittest.TestCase):
             )
 
         self.assertEqual(result["id"], "event")
-        self.assertEqual(len(calls), 3)
-        self.assertTrue(all(call[1] == (5, 30) for call in calls))
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(all(call[1] == (5, 20) for call in calls))
         self.assertEqual(failures, [])
 
     def test_fetch_json_records_exhausted_failures_without_streamlit_warning(self):
@@ -121,9 +121,9 @@ class STACDiscoveryTests(unittest.TestCase):
             )
 
         self.assertIsNone(result)
-        self.assertEqual(get_mock.call_count, 3)
+        self.assertEqual(get_mock.call_count, 2)
         self.assertEqual(len(failures), 1)
-        self.assertEqual(failures[0]["attempts"], 3)
+        self.assertEqual(failures[0]["attempts"], 2)
         self.assertIn("still slow", failures[0]["error"])
 
     def test_registry_keeps_only_public_https_records(self):
@@ -202,6 +202,29 @@ class STACDiscoveryTests(unittest.TestCase):
             with self.subTest(limit=limit), self.assertRaises(ValueError):
                 build("https://data.example.org/search", limit=limit)
 
+
+    def test_crawler_collects_failed_item_urls_for_partial_result_reporting(self):
+        crawl = self.helpers["crawl_stac"]
+        state = {"pages": 0, "capped": False, "post_next": False, "failed_items": []}
+
+        def fail_item(url, failures=None):
+            failures.append({"url": url, "error": "read timed out", "attempts": 2})
+            return None
+
+        self.helpers["fetch_json"] = fail_item
+        crawl(
+            "https://data.source.coop/planet/disasterdata/event/catalog.json",
+            [], [], [],
+            crawl_state=state,
+            data={
+                "id": "event",
+                "links": [{"rel": "item", "href": "items/589-1048.json"}],
+            },
+        )
+
+        self.assertEqual(len(state["failed_items"]), 1)
+        self.assertTrue(state["failed_items"][0]["url"].endswith("/items/589-1048.json"))
+        self.assertEqual(state["failed_items"][0]["attempts"], 2)
 
     def test_crawler_stops_after_item_cap_without_fetching_next_page(self):
         crawl = self.helpers["crawl_stac"]
