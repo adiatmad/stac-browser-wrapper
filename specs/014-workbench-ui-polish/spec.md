@@ -7,7 +7,7 @@
 Make the workbench easier to scan and more comfortable for extended desktop use while retaining a responsive, usable mobile layout. The product is a practical geospatial tool, not a marketing landing page.
 
 ## Design direction
-- Use a restrained light theme: soft neutral page background, white content surfaces, dark readable text, and one muted teal action color.
+- Use a restrained dark theme: near-black page background, charcoal content surfaces, high-contrast readable text, and one muted teal action color.
 - Keep visual hierarchy content-led: clear page and section headings, consistent 4/8px spacing rhythm, and readable line lengths.
 - Make the active workflow unmistakable with a prominent section heading directly below the workflow tabs: “Discover imagery & map” or “Prepare local imagery”.
 - Prefer native Streamlit controls and metrics over decorative cards and custom component styling.
@@ -27,7 +27,7 @@ Make the workbench easier to scan and more comfortable for extended desktop use 
 - Use concise headings that wrap naturally without creating unnecessarily tall mobile sections.
 
 ## Acceptance criteria
-1. The page uses a calm, low-saturation light theme with a neutral background, clear text, and a single muted teal accent.
+1. The page uses a calm, low-saturation dark theme with a near-black background, clear high-contrast text, and a single muted teal accent.
 2. Discovery metrics use a consistent native visual treatment rather than visually dominant dashboard cards.
 3. Source-mode and STAC source selection are grouped without redundant bordered panels.
 4. Each workflow has a prominent, descriptive section heading below the tabs; local preparation retains an unboxed three-stage overview and quieter privacy guidance.
