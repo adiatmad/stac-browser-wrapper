@@ -40,6 +40,9 @@ PLANET_DISASTER_CATALOG_URL = "https://data.source.coop/planet/disasterdata/cata
 PLANET_DISASTER_LICENSE = "CC-BY-NC-4.0"
 PLANET_DISASTER_PROVIDER = "Planet Labs PBC"
 PLANET_DISASTER_MAX_ITEMS = 250
+VANTOR_OPEN_DATA_CATALOG_URL = "https://vantor-opendata.s3.amazonaws.com/events/catalog.json"
+VANTOR_OPEN_DATA_LICENSE = "CC-BY-NC-4.0"
+VANTOR_OPEN_DATA_PROVIDER = "Vantor"
 
 _S3_WEBSITE_RE = re.compile(
     r"^https?://(?P<bucket>[^./]+)\.s3-website[.-](?P<region>[a-z0-9-]+)\.amazonaws\.com/?$",
@@ -1275,6 +1278,8 @@ def format_datetime_display(iso_str: str) -> str:
 def guess_provider_name(item_data: dict, item_url: str, inherited_context: dict | None = None) -> str:
     properties = item_data.get("properties", {})
     context = inherited_context or {}
+    if is_vantor_open_data_catalog_url(item_url):
+        return VANTOR_OPEN_DATA_PROVIDER
     providers = properties.get("providers") or item_data.get("providers") or context.get("providers") or []
     if providers and isinstance(providers, list):
         p_name = providers[0].get("name")
@@ -1313,6 +1318,8 @@ def extract_oam_metadata(
     stac_license = item_data.get("license") or properties.get("license") or context.get("license")
     if not stac_license and is_planet_disaster_catalog_url(item_url):
         stac_license = PLANET_DISASTER_LICENSE
+    elif not stac_license and is_vantor_open_data_catalog_url(item_url):
+        stac_license = VANTOR_OPEN_DATA_LICENSE
 
     return {
         "item_url": item_url,
@@ -1437,6 +1444,73 @@ def is_planet_disaster_root_url(url: str) -> bool:
     except ValueError:
         return False
     return parsed.scheme == "https" and parsed.netloc.casefold() == "data.source.coop" and parsed.path.rstrip("/") == "/planet/disasterdata/catalog.json"
+
+
+def is_vantor_open_data_catalog_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(str(url or "").strip())
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.netloc.casefold() == "vantor-opendata.s3.amazonaws.com"
+        and parsed.path.startswith("/events/")
+    )
+
+
+def is_vantor_open_data_root_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(str(url or "").strip())
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.netloc.casefold() == "vantor-opendata.s3.amazonaws.com"
+        and parsed.path.rstrip("/") == "/events/catalog.json"
+    )
+
+
+def parse_vantor_open_data_events(root_url: str, root_data: dict) -> list[dict]:
+    """Return same-origin Vantor event catalogs/collections advertised by the root."""
+    if not is_vantor_open_data_root_url(root_url) or not isinstance(root_data, dict):
+        return []
+    events, seen = [], set()
+    for link in root_data.get("links", []):
+        if not isinstance(link, dict) or link.get("rel") not in {"child", "collection"}:
+            continue
+        href = str(link.get("href") or "").strip()
+        if not href:
+            continue
+        try:
+            absolute_url = urljoin(root_url, href)
+            parsed = urlsplit(absolute_url)
+        except ValueError:
+            continue
+        path_parts = [part for part in parsed.path.split("/") if part]
+        if (
+            parsed.scheme != "https"
+            or parsed.netloc.casefold() != "vantor-opendata.s3.amazonaws.com"
+            or len(path_parts) < 3
+            or path_parts[0] != "events"
+            or not path_parts[-1].lower().endswith(".json")
+            or absolute_url in seen
+        ):
+            continue
+        seen.add(absolute_url)
+        slug = path_parts[-2] if len(path_parts) > 2 else path_parts[-1]
+        events.append({
+            "title": str(link.get("title") or slug.replace("-", " ").title()),
+            "summary": str(link.get("description") or link.get("title") or ""),
+            "url": absolute_url,
+        })
+    return events
+
+
+@st.cache_data(show_spinner=False, ttl=600)
+def load_vantor_open_data_events(root_url: str) -> list[dict]:
+    """Cache the Vantor root catalog; selected events are crawled separately."""
+    root_data = fetch_json(root_url)
+    return parse_vantor_open_data_events(root_url, root_data or {})
 
 
 def parse_planet_disaster_events(root_url: str, root_data: dict) -> list[dict]:
@@ -2093,9 +2167,17 @@ elif active_workflow == "Discover & map":
             pending_planet_event_url = st.session_state.pop("planet_event_to_open", None)
             if pending_planet_event_url:
                 st.session_state["stac_catalog_url"] = pending_planet_event_url
+            pending_vantor_event_url = st.session_state.pop("vantor_event_to_open", None)
+            if pending_vantor_event_url:
+                st.session_state["stac_catalog_url"] = pending_vantor_event_url
 
-            if st.button("Browse Planet Disaster Data events", key="browse-planet-disaster-data"):
-                st.session_state["stac_catalog_url"] = PLANET_DISASTER_CATALOG_URL
+            source_buttons = st.columns(2)
+            with source_buttons[0]:
+                if st.button("Browse Planet Disaster Data events", key="browse-planet-disaster-data"):
+                    st.session_state["stac_catalog_url"] = PLANET_DISASTER_CATALOG_URL
+            with source_buttons[1]:
+                if st.button("Browse Vantor Open Data events", key="browse-vantor-open-data"):
+                    st.session_state["stac_catalog_url"] = VANTOR_OPEN_DATA_CATALOG_URL
 
             root_url_input = st.text_input(
                 "Data Catalog URL:",
@@ -2133,6 +2215,26 @@ elif active_workflow == "Discover & map":
                 st.info("Choose an event to inspect its imagery. The global catalog is not crawled automatically.")
             else:
                 st.warning("No same-origin Planet event catalogs were found in the root STAC links.")
+            crawl_url = None
+        elif is_vantor_open_data_root_url(real_url):
+            with st.spinner("Loading Vantor Open Data event catalog..."):
+                vantor_events = load_vantor_open_data_events(real_url)
+            if vantor_events:
+                selected_vantor_index = st.selectbox(
+                    "Vantor Open Data event",
+                    options=list(range(len(vantor_events))),
+                    format_func=lambda index: vantor_events[index]["title"],
+                    key="vantor_open_data_event_selection",
+                )
+                selected_vantor_event = vantor_events[selected_vantor_index]
+                if selected_vantor_event.get("summary"):
+                    st.caption(selected_vantor_event["summary"])
+                if st.button("Open selected Vantor event", key="open-vantor-open-data-event"):
+                    st.session_state["vantor_event_to_open"] = selected_vantor_event["url"]
+                    st.rerun()
+                st.info("Choose an event to inspect its imagery. The global Vantor catalog is not crawled automatically.")
+            else:
+                st.warning("No same-origin Vantor event catalogs were found in the root STAC links.")
             crawl_url = None
 
         use_api_search = st.checkbox(
@@ -2208,16 +2310,17 @@ elif active_workflow == "Discover & map":
                         max_items=STAC_SEARCH_MAX_ITEMS,
                         max_pages=STAC_SEARCH_MAX_PAGES,
                     )
-                elif is_planet_disaster_catalog_url(real_url):
+                elif is_planet_disaster_catalog_url(real_url) or is_vantor_open_data_catalog_url(real_url):
                     all_links, tiff_links, oam_items, crawl_state = run_crawl(
                         crawl_url, max_items=PLANET_DISASTER_MAX_ITEMS
                     )
                 else:
                     all_links, tiff_links, oam_items, crawl_state = run_crawl(crawl_url)
             if crawl_state.get("capped"):
-                if is_planet_disaster_catalog_url(real_url) and not use_api_search:
+                if (is_planet_disaster_catalog_url(real_url) or is_vantor_open_data_catalog_url(real_url)) and not use_api_search:
+                    source_name = "Planet" if is_planet_disaster_catalog_url(real_url) else "Vantor"
                     st.warning(
-                        f"Planet event discovery stopped at {PLANET_DISASTER_MAX_ITEMS} scenes. "
+                        f"{source_name} event discovery stopped at {PLANET_DISASTER_MAX_ITEMS} scenes. "
                         "Choose a narrower event collection or inspect its STAC links for a smaller scope."
                     )
                 else:
