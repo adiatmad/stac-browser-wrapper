@@ -3,7 +3,7 @@ import ast
 import math
 import re
 import unittest
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +24,10 @@ def load_helpers():
         "resolve_relative_url",
         "is_planet_disaster_catalog_url",
         "is_planet_disaster_root_url",
+        "is_vantor_open_data_catalog_url",
+        "is_vantor_open_data_root_url",
+        "parse_vantor_open_data_events",
+        "build_oam_prefill_url",
         "normalize_planet_disaster_browser_url",
         "build_editor_tile_urls",
         "parse_planet_disaster_events",
@@ -41,6 +45,11 @@ def load_helpers():
         "datetime": __import__("datetime").datetime,
         "PLANET_DISASTER_LICENSE": "CC-BY-NC-4.0",
         "PLANET_DISASTER_PROVIDER": "Planet Labs PBC",
+        "VANTOR_OPEN_DATA_CATALOG_URL": "https://vantor-opendata.s3.amazonaws.com/events/catalog.json",
+        "VANTOR_OPEN_DATA_LICENSE": "CC-BY-NC-4.0",
+        "VANTOR_OPEN_DATA_PROVIDER": "Vantor",
+        "OAM_UPLOAD_URL": "https://upload.imagery.hotosm.org/",
+        "quote": quote,
         "urlsplit": urlsplit,
         "PLANET_DISASTER_CATALOG_URL": "https://data.source.coop/planet/disasterdata/catalog.json",
         "urlparse": __import__("urllib.parse", fromlist=["urlparse"]).urlparse,
@@ -312,6 +321,52 @@ class STACDiscoveryTests(unittest.TestCase):
             normalize("https://source.coop/other-dataset/example"),
             "https://source.coop/other-dataset/example",
         )
+
+    def test_vantor_root_lists_only_same_origin_event_catalogs(self):
+        is_root = self.helpers["is_vantor_open_data_root_url"]
+        is_catalog = self.helpers["is_vantor_open_data_catalog_url"]
+        parse_events = self.helpers["parse_vantor_open_data_events"]
+        root_url = "https://vantor-opendata.s3.amazonaws.com/events/catalog.json"
+        root = {"links": [
+            {"rel": "child", "title": "Venezuela Earthquake", "href": "Venezuela-Earthquake-Jun-2026/catalog.json"},
+            {"rel": "collection", "title": "Wildfire", "href": "California-Wildfire-Aug-2026/collection.json"},
+            {"rel": "child", "title": "External", "href": "https://evil.example/events/catalog.json"},
+            {"rel": "item", "href": "not-an-event.json"},
+            {"rel": "child", "href": "https://vantor-opendata.s3.amazonaws.com/other/catalog.json"},
+            {"rel": "child", "href": "http://vantor-opendata.s3.amazonaws.com/events/insecure/catalog.json"},
+        ]}
+        self.assertTrue(is_root(root_url))
+        self.assertFalse(is_root("https://vantor-opendata.s3.amazonaws.com/events/"))
+        self.assertTrue(is_catalog("https://vantor-opendata.s3.amazonaws.com/events/Venezuela-Earthquake-Jun-2026/catalog.json"))
+        events = parse_events(root_url, root)
+        self.assertEqual([event["url"] for event in events], [
+            "https://vantor-opendata.s3.amazonaws.com/events/Venezuela-Earthquake-Jun-2026/catalog.json",
+            "https://vantor-opendata.s3.amazonaws.com/events/California-Wildfire-Aug-2026/collection.json",
+        ])
+        self.assertEqual(events[0]["title"], "Venezuela Earthquake")
+
+    def test_vantor_metadata_falls_back_to_program_provider_and_license(self):
+        item_url = "https://vantor-opendata.s3.amazonaws.com/events/example/items/scene.json"
+        item = {"id": "scene-1", "properties": {}, "assets": {}}
+        metadata = self.helpers["extract_oam_metadata"](item_url, item, "")
+        self.assertEqual(metadata["provider"], "Vantor")
+        self.assertEqual(metadata["stac_license_reference"], "CC-BY-NC-4.0")
+
+    def test_oam_remote_prefill_contains_source_url_and_stac_external_url(self):
+        build = self.helpers["build_oam_prefill_url"]
+        url = build(
+            title="Vantor event scene",
+            source_url="https://vantor-opendata.s3.amazonaws.com/events/example/scene.tif",
+            provider="Vantor",
+            license="CC-BY-NC-4.0",
+            external_url="https://vantor-opendata.s3.amazonaws.com/events/example/items/scene.json",
+        )
+        params = dict(parse_qsl(urlsplit(url).fragment))
+        self.assertEqual(urlsplit(url).scheme, "https")
+        self.assertEqual(urlsplit(url).netloc, "upload.imagery.hotosm.org")
+        self.assertEqual(params["source_url"], "https://vantor-opendata.s3.amazonaws.com/events/example/scene.tif")
+        self.assertEqual(params["external_url"], "https://vantor-opendata.s3.amazonaws.com/events/example/items/scene.json")
+        self.assertNotIn("github.com", params["source_url"])
 
     def test_planet_root_is_not_an_event_catalog(self):
         is_root = self.helpers["is_planet_disaster_root_url"]
