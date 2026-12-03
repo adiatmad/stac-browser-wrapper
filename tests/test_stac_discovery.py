@@ -24,6 +24,7 @@ def load_helpers():
         "resolve_relative_url",
         "is_planet_disaster_catalog_url",
         "is_planet_disaster_root_url",
+        "normalize_planet_disaster_browser_url",
         "parse_planet_disaster_events",
         "merge_stac_metadata_context",
         "generate_tiff_url_from_stac",
@@ -40,6 +41,7 @@ def load_helpers():
         "PLANET_DISASTER_LICENSE": "CC-BY-NC-4.0",
         "PLANET_DISASTER_PROVIDER": "Planet Labs PBC",
         "urlsplit": urlsplit,
+        "PLANET_DISASTER_CATALOG_URL": "https://data.source.coop/planet/disasterdata/catalog.json",
         "urlparse": __import__("urllib.parse", fromlist=["urlparse"]).urlparse,
         "urlunsplit": urlunsplit,
         "parse_qsl": parse_qsl,
@@ -292,6 +294,23 @@ class STACDiscoveryTests(unittest.TestCase):
         metadata = extract(item_url, {"id": "scene-1", "properties": {}, "assets": {}}, "")
         self.assertEqual(metadata["provider"], "Planet Labs PBC")
         self.assertEqual(metadata["stac_license_reference"], "CC-BY-NC-4.0")
+
+    def test_sourcecoop_planet_browser_urls_normalize_to_stac_catalogs(self):
+        normalize = self.helpers["normalize_planet_disaster_browser_url"]
+        self.assertEqual(
+            normalize("https://source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29"),
+            "https://data.source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29/catalog.json",
+        )
+        self.assertEqual(
+            normalize("https://source.coop/planet/disasterdata/"),
+            "https://data.source.coop/planet/disasterdata/catalog.json",
+        )
+        unchanged = "https://data.source.coop/planet/disasterdata/catalog.json"
+        self.assertEqual(normalize(unchanged), unchanged)
+        self.assertEqual(
+            normalize("https://source.coop/other-dataset/example"),
+            "https://source.coop/other-dataset/example",
+        )
 
     def test_planet_root_is_not_an_event_catalog(self):
         is_root = self.helpers["is_planet_disaster_root_url"]
