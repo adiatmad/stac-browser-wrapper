@@ -1,6 +1,6 @@
 # Feature Specification: Planet Disaster Data Catalog Navigation
 
-**Status:** In progress
+**Status:** Implemented on branch; automated CI passed
 **Branch:** `feat/planet-disaster-catalog-navigation`
 
 ## Problem
@@ -47,4 +47,4 @@ A mapper can browse Planet's live event catalog, choose one event, inspect its s
 
 ## Verification boundaries
 
-The root and Bhutan event documentation are publicly indexed and describe the catalog structure and assets. Raw STAC JSON retrieval from this execution environment remains unverified. Fixture tests verify catalog navigation and metadata behavior; a live event fetch and OAM ingest must be verified separately.
+The Source Cooperative root and Bhutan event documentation are publicly indexed and describe the catalog structure and assets. Raw STAC JSON retrieval from this execution environment remains unverified. The 82-test unit suite, UI dependency compatibility check, and desktop/mobile browser smoke test pass. Fixture tests verify catalog navigation and metadata behavior; a live event fetch and OAM ingest remain separate external checks.
