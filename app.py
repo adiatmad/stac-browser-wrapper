@@ -1354,14 +1354,55 @@ def bbox_intersects(item_bbox, filter_bbox) -> bool:
     fw, fs, fe, fn = filter_bbox
     return not (ie < fw or iw > fe or in_ < fs or is_ > fn)
 
-def fetch_json(url: str):
-    try:
-        resp = requests.get(url, timeout=10)
-        resp.raise_for_status()
-        return resp.json()
-    except Exception as e:
-        st.warning(f"Failed to fetch {url}: {e}")
-        return None
+def fetch_json(
+    url: str,
+    failures: list[dict] | None = None,
+    max_attempts: int = 3,
+    timeout: tuple[int, int] = (5, 30),
+):
+    """Fetch STAC JSON with bounded retries for transient network/server failures.
+
+    The connect/read timeout tuple avoids treating a slow public object store as
+    an immediate failure. Callers may collect exhausted failures for a summary
+    instead of emitting one Streamlit warning per scene.
+    """
+    retryable_statuses = {429, 500, 502, 503, 504}
+    last_error = None
+    attempts = max(1, int(max_attempts))
+
+    for attempt in range(attempts):
+        response = None
+        try:
+            response = requests.get(url, timeout=timeout)
+            response.raise_for_status()
+            return response.json()
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            last_error = exc
+        except requests.exceptions.HTTPError as exc:
+            last_error = exc
+            status = response.status_code if response is not None else None
+            if status not in retryable_statuses:
+                break
+        except Exception as exc:
+            last_error = exc
+            break
+
+        if attempt + 1 < attempts:
+            time.sleep(min(1.5 * (2 ** attempt), 4.0))
+
+    failure = {
+        "url": url,
+        "error": str(last_error or "Unknown request failure"),
+        "attempts": attempts,
+    }
+    if failures is not None:
+        failures.append(failure)
+    else:
+        st.warning(
+            f"Failed to fetch {url} after {attempts} attempts: "
+            f"{failure['error']}"
+        )
+    return None
 
 def generate_tiff_url_from_stac(
     stac_item_url: str, item_data: dict, inherited_context: dict | None = None
@@ -1602,7 +1643,7 @@ def crawl_stac(
         return
     visited.add(url)
     if data is None:
-        data = fetch_json(url)
+        data = fetch_json(url, failures=crawl_state.setdefault("failed_items", []))
     if data is None:
         return
     context = merge_stac_metadata_context(data, inherited_context)
@@ -1636,7 +1677,7 @@ def crawl_stac(
                 continue
             if abs_href not in all_links:
                 all_links.append(abs_href)
-                item_data = fetch_json(abs_href)
+                item_data = fetch_json(abs_href, failures=crawl_state.setdefault("failed_items", []))
                 if item_data:
                     process_item_data(abs_href, item_data, tiff_links, oam_items, context)
         elif rel in ["collection", "child", "next"]:
@@ -1659,12 +1700,20 @@ def crawl_stac(
 
 
 @st.cache_data(show_spinner="Searching for imagery...", ttl=600)
-def run_crawl(real_url: str, max_items: int | None = None, max_pages: int | None = None):
+def run_crawl(
+    real_url: str,
+    max_items: int | None = None,
+    max_pages: int | None = None,
+    retry_nonce: int = 0,
+):
+    # retry_nonce intentionally participates in Streamlit's cache key so the
+    # explicit Retry discovery action performs a fresh crawl.
+    _ = retry_nonce
     all_links = []
     tiff_links = []
     oam_items = []
-    crawl_state = {"pages": 0, "capped": False, "post_next": False}
-    root_data = fetch_json(real_url)
+    crawl_state = {"pages": 0, "capped": False, "post_next": False, "failed_items": []}
+    root_data = fetch_json(real_url, failures=crawl_state["failed_items"])
 
     if root_data is not None and root_data.get("type") == "Feature":
         all_links.append(real_url)
@@ -1687,7 +1736,11 @@ def run_crawl(real_url: str, max_items: int | None = None, max_pages: int | None
 st.set_page_config(page_title="STAC Imagery Workbench", layout="wide", initial_sidebar_state="collapsed")
 
 st.title("STAC Imagery Workbench")
-st.markdown("Discover satellite and aerial imagery, inspect coverage, and prepare mapping or OpenAerialMap handoffs.")
+st.markdown(
+    "Discover satellite and aerial imagery, inspect coverage, and prepare mapping "
+    "or OpenAerialMap handoffs."
+)
+st.caption("A practical workspace for imagery discovery, review, and mapping preparation.")
 
 active_workflow = ui.tabs(
     options=["Discover & map", "Local preparation"],
@@ -1990,13 +2043,12 @@ if active_workflow == "Local preparation":
 elif active_workflow == "Discover & map":
     st.header("Choose an imagery source")
     st.caption("Start with a STAC catalog or item, or browse a public S3 folder. Discovery only reads source metadata and links.")
-    with st.container(border=True):
-        source_mode = st.radio(
-            "Source type",
-            ["STAC catalog / item", "Public S3 bucket folder"],
-            horizontal=True,
-            key="source_mode",
-        )
+    source_mode = st.radio(
+        "Source type",
+        ["STAC catalog / item", "Public S3 bucket folder"],
+        horizontal=True,
+        key="source_mode",
+    )
 
     if source_mode == "Public S3 bucket folder":
         with st.container(border=True):
@@ -2122,7 +2174,7 @@ elif active_workflow == "Discover & map":
                 st.info("No GeoTIFFs matched this prefix and filter.")
 
     if source_mode == "STAC catalog / item":
-        with st.container(border=True):
+        with st.container():
             st.subheader("STAC catalog or item")
             st.caption("Choose a public catalog, paste a STAC catalog or item URL, or paste a Source Cooperative Planet Disaster Data event page URL.")
             if "stac_catalog_url" not in st.session_state:
@@ -2189,6 +2241,7 @@ elif active_workflow == "Discover & map":
         event_prefix = extract_event_name_from_url(real_url)
 
         if real_url != st.session_state["last_processed_url"]:
+            st.session_state["stac_retry_nonce"] = 0
             st.session_state["oam_duplicates"] = {}
             st.session_state["location_filter_bbox"] = None
             st.session_state["pending_drawing"] = None
@@ -2301,7 +2354,8 @@ elif active_workflow == "Discover & map":
                 st.error(f"Could not prepare STAC API search: {exc}. You can turn this option off to browse the catalog links.")
 
         all_links, tiff_links, oam_items = [], [], []
-        crawl_state = {"pages": 0, "capped": False, "post_next": False}
+        crawl_state = {"pages": 0, "capped": False, "post_next": False, "failed_items": []}
+        retry_nonce = st.session_state.get("stac_retry_nonce", 0)
         if crawl_url:
             with st.spinner("Discovering STAC items and imagery assets..."):
                 if use_api_search:
@@ -2309,13 +2363,14 @@ elif active_workflow == "Discover & map":
                         crawl_url,
                         max_items=STAC_SEARCH_MAX_ITEMS,
                         max_pages=STAC_SEARCH_MAX_PAGES,
+                        retry_nonce=retry_nonce,
                     )
                 elif is_planet_disaster_catalog_url(real_url) or is_vantor_open_data_catalog_url(real_url):
                     all_links, tiff_links, oam_items, crawl_state = run_crawl(
-                        crawl_url, max_items=PLANET_DISASTER_MAX_ITEMS
+                        crawl_url, max_items=PLANET_DISASTER_MAX_ITEMS, retry_nonce=retry_nonce
                     )
                 else:
-                    all_links, tiff_links, oam_items, crawl_state = run_crawl(crawl_url)
+                    all_links, tiff_links, oam_items, crawl_state = run_crawl(crawl_url, retry_nonce=retry_nonce)
             if crawl_state.get("capped"):
                 if (is_planet_disaster_catalog_url(real_url) or is_vantor_open_data_catalog_url(real_url)) and not use_api_search:
                     source_name = "Planet" if is_planet_disaster_catalog_url(real_url) else "Vantor"
@@ -2332,6 +2387,22 @@ elif active_workflow == "Discover & map":
                 st.warning(
                     "This STAC API returned a POST-only pagination link. The current workbench follows GET pagination only, so discovery stopped before that page."
                 )
+
+            failed_items = crawl_state.get("failed_items", [])
+            if failed_items:
+                st.warning(
+                    f"{len(failed_items)} STAC request(s) remained unavailable after retries. "
+                    "The results below are partial; retry discovery to fetch the missing catalog or Item documents."
+                )
+                with st.expander(f"View {len(failed_items)} failed request(s)"):
+                    for failure in failed_items:
+                        st.markdown(f"**{failure['url']}**")
+                        st.caption(
+                            f"Attempts: {failure['attempts']} · Last error: {failure['error']}"
+                        )
+                if st.button("Retry discovery", key="retry-stac-discovery"):
+                    st.session_state["stac_retry_nonce"] = retry_nonce + 1
+                    st.rerun()
 
         if crawl_url and all_links:
             st.divider()
@@ -2403,37 +2474,17 @@ elif active_workflow == "Discover & map":
             st.caption("STAC items found vs. usable GeoTIFF scenes (current area filter).")
             m1, m2, m3, m4 = st.columns(4)
             with m1:
-                ui.metric_card(
-                    "STAC items inspected",
-                    len(display_oam_items),
-                    description="Items discovered in the selected area",
-                    variant="dashboard",
-                    key="metric-stac-items-inspected",
-                )
+                st.metric("STAC items inspected", len(display_oam_items))
+                st.caption("Items found in the selected area")
             with m2:
-                ui.metric_card(
-                    "Usable GeoTIFFs",
-                    len(display_tiff_links),
-                    description="Scenes with a usable GeoTIFF asset",
-                    variant="dashboard",
-                    key="metric-total-usable-images",
-                )
+                st.metric("Usable GeoTIFFs", len(display_tiff_links))
+                st.caption("Scenes with a usable GeoTIFF asset")
             with m3:
-                ui.metric_card(
-                    "PRE-event",
-                    len(pre_items),
-                    description="Before-disaster baseline scenes",
-                    variant="dashboard",
-                    key="metric-pre-event",
-                )
+                st.metric("PRE-event", len(pre_items))
+                st.caption("Before-disaster baseline scenes")
             with m4:
-                ui.metric_card(
-                    "POST-event",
-                    len(post_items),
-                    description="After-disaster scenes",
-                    variant="dashboard",
-                    key="metric-post-event",
-                )
+                st.metric("POST-event", len(post_items))
+                st.caption("After-disaster scenes")
 
             st.divider()
             st.header("Prepare a handoff")
