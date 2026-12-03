@@ -36,6 +36,11 @@ SPACE_EYE_VERIFIED_ARCHIVE_MEMBER = (
 )
 SPACE_EYE_VERIFIED_TIFF_DATETIME = "2026-08-30 04:37:53"
 
+PLANET_DISASTER_CATALOG_URL = "https://data.source.coop/planet/disasterdata/catalog.json"
+PLANET_DISASTER_LICENSE = "CC-BY-NC-4.0"
+PLANET_DISASTER_PROVIDER = "Planet Labs PBC"
+PLANET_DISASTER_MAX_ITEMS = 250
+
 _S3_WEBSITE_RE = re.compile(
     r"^https?://(?P<bucket>[^./]+)\.s3-website[.-](?P<region>[a-z0-9-]+)\.amazonaws\.com/?$",
     re.IGNORECASE,
@@ -1219,8 +1224,10 @@ def format_datetime_display(iso_str: str) -> str:
     except Exception:
         return iso_str
 
-def guess_provider_name(item_data: dict, item_url: str) -> str:
-    providers = item_data.get("properties", {}).get("providers", []) or item_data.get("providers", [])
+def guess_provider_name(item_data: dict, item_url: str, inherited_context: dict | None = None) -> str:
+    properties = item_data.get("properties", {})
+    context = inherited_context or {}
+    providers = properties.get("providers") or item_data.get("providers") or context.get("providers") or []
     if providers and isinstance(providers, list):
         p_name = providers[0].get("name")
         if p_name:
@@ -1231,25 +1238,33 @@ def guess_provider_name(item_data: dict, item_url: str) -> str:
         return "Vantor"
     if "maxar" in domain:
         return "Maxar"
+    if is_planet_disaster_catalog_url(item_url):
+        return PLANET_DISASTER_PROVIDER
     return domain or "Unknown"
 
-def extract_oam_metadata(item_url: str, item_data: dict, tiff_url: str) -> dict:
+
+def extract_oam_metadata(
+    item_url: str, item_data: dict, tiff_url: str,
+    inherited_context: dict | None = None,
+) -> dict:
     properties = item_data.get("properties", {})
+    context = merge_stac_metadata_context(item_data, inherited_context)
     title = properties.get("title") or item_data.get("id", "")
-    instruments = properties.get("instruments") or []
-    constellation = properties.get("constellation", "") or ""
-    vehicle_name = properties.get("vehicle_name", "") or ""
-    
+    instruments = properties.get("instruments") or context.get("instruments") or []
+    constellation = properties.get("constellation") or context.get("constellation") or ""
+    vehicle_name = properties.get("vehicle_name") or context.get("vehicle_name") or ""
     if instruments:
-        sensor = ", ".join(instruments)
+        sensor = ", ".join(instruments) if isinstance(instruments, list) else str(instruments)
     elif constellation and vehicle_name:
-        sensor = f"{constellation.title()} {vehicle_name}"
+        sensor = f"{str(constellation).title()} {vehicle_name}"
     else:
-        sensor = constellation.title() or vehicle_name or "Satellite Sensor"
+        sensor = str(constellation).title() or str(vehicle_name) or "Satellite Sensor"
 
     raw_dt = properties.get("datetime", "")
     dt_display = format_datetime_display(raw_dt)
-    stac_license = item_data.get("license") or properties.get("license", "")
+    stac_license = item_data.get("license") or properties.get("license") or context.get("license")
+    if not stac_license and is_planet_disaster_catalog_url(item_url):
+        stac_license = PLANET_DISASTER_LICENSE
 
     return {
         "item_url": item_url,
@@ -1259,11 +1274,11 @@ def extract_oam_metadata(item_url: str, item_data: dict, tiff_url: str) -> dict:
         "date_start": dt_display,
         "date_end": dt_display,
         "raw_datetime": raw_dt,
-        "phase": properties.get("phase") or properties.get("odp:phase") or "",
-        "provider": guess_provider_name(item_data, item_url),
+        "phase": properties.get("phase") or properties.get("odp:phase") or context.get("phase", ""),
+        "provider": guess_provider_name(item_data, item_url, context),
         "tags": "",
-        "license_oam_default": stac_license,
-        "stac_license_reference": stac_license,
+        "license_oam_default": stac_license or "",
+        "stac_license_reference": stac_license or "",
         "image_source_url": tiff_url or "",
         "thumbnail_url": find_stac_thumbnail_url(item_data, item_url),
         "longitude_risk": False,
@@ -1274,6 +1289,7 @@ def extract_oam_metadata(item_url: str, item_data: dict, tiff_url: str) -> dict:
         "oam_duplicate_status": "Not checked",
         "oam_existing_link": ""
     }
+
 
 def bbox_intersects(item_bbox, filter_bbox) -> bool:
     parsed_item = parse_bbox_2d(item_bbox)
@@ -1292,34 +1308,65 @@ def fetch_json(url: str):
         st.warning(f"Failed to fetch {url}: {e}")
         return None
 
-def generate_tiff_url_from_stac(stac_item_url: str, item_data: dict) -> tuple[str | None, bool]:
+def generate_tiff_url_from_stac(
+    stac_item_url: str, item_data: dict, inherited_context: dict | None = None
+) -> tuple[str | None, bool]:
     assets = item_data.get("assets", {})
-    if not assets:
+    if not isinstance(assets, dict) or not assets:
+        return None, False
+
+    is_planet = is_planet_disaster_catalog_url(stac_item_url)
+    provider_names = [
+        str(provider.get("name", "")).casefold()
+        for provider in (inherited_context or {}).get("providers", [])
+        if isinstance(provider, dict)
+    ]
+    is_planet = is_planet or any("planet" in name for name in provider_names)
+
+    for key, asset in assets.items():
+        if not isinstance(asset, dict):
+            continue
+        href = str(asset.get("href") or "").strip()
+        roles = [str(role).casefold() for role in (asset.get("roles") or [])]
+        asset_key = str(key).casefold()
+        asset_type = str(asset.get("type") or "").casefold()
+        asset_path = urlsplit(href).path.casefold() if href else ""
+        is_mask = "mask" in asset_key or asset_key in {"udm", "udm2"} or any("mask" in role for role in roles)
+        is_visual = "visual" in roles or asset_key in {"visual", "rgb", "overview"} or "rgb" in asset_key
+        is_tiff = asset_path.endswith((".tif", ".tiff")) or "geotiff" in asset_type
+        if href and is_visual and is_tiff and not is_mask:
+            return resolve_relative_url(stac_item_url, href), False
+
+    if is_planet:
         return None, False
 
     for key, asset in assets.items():
-        href = asset.get("href", "")
-        roles = asset.get("roles", [])
-        if href and ("visual" in roles or "rgb" in key.lower() or "overview" in key.lower()):
-            if href.endswith((".tif", ".tiff")):
-                return resolve_relative_url(stac_item_url, href), False
-
-    for asset in assets.values():
-        href = asset.get("href", "")
-        asset_type = asset.get("type", "").lower()
-        if href and ("geotiff" in asset_type or href.endswith((".tif", ".tiff"))):
+        if not isinstance(asset, dict):
+            continue
+        href = str(asset.get("href") or "").strip()
+        roles = [str(role).casefold() for role in (asset.get("roles") or [])]
+        asset_key = str(key).casefold()
+        asset_type = str(asset.get("type") or "").casefold()
+        asset_path = urlsplit(href).path.casefold() if href else ""
+        is_mask = "mask" in asset_key or asset_key in {"udm", "udm2"} or any("mask" in role for role in roles)
+        is_tiff = asset_path.endswith((".tif", ".tiff")) or "geotiff" in asset_type
+        if href and is_tiff and not is_mask:
             return resolve_relative_url(stac_item_url, href), False
-
     return None, False
 
-def process_item_data(item_url: str, item_data: dict, tiff_links: list, oam_items: list):
-    tiff_url, is_guessed = generate_tiff_url_from_stac(item_url, item_data)
-    meta = extract_oam_metadata(item_url, item_data, tiff_url)
+
+def process_item_data(
+    item_url: str, item_data: dict, tiff_links: list, oam_items: list,
+    inherited_context: dict | None = None,
+):
+    tiff_url, is_guessed = generate_tiff_url_from_stac(item_url, item_data, inherited_context)
+    meta = extract_oam_metadata(item_url, item_data, tiff_url, inherited_context)
     if tiff_url:
         tiff_links.append({
             "item_url": item_url,
             "tiff_url": tiff_url,
             "provider_item_id": meta["provider_item_id"],
+            "provider": meta["provider"],
             "guessed": is_guessed,
             "title": meta["title"],
             "phase": meta["phase"],
@@ -1327,16 +1374,93 @@ def process_item_data(item_url: str, item_data: dict, tiff_links: list, oam_item
         })
     oam_items.append(meta)
 
+
+def is_planet_disaster_catalog_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(str(url or "").strip())
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and parsed.netloc.casefold() == "data.source.coop" and parsed.path.startswith("/planet/disasterdata/")
+
+
+def is_planet_disaster_root_url(url: str) -> bool:
+    try:
+        parsed = urlsplit(str(url or "").strip())
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and parsed.netloc.casefold() == "data.source.coop" and parsed.path.rstrip("/") == "/planet/disasterdata/catalog.json"
+
+
+def parse_planet_disaster_events(root_url: str, root_data: dict) -> list[dict]:
+    """Return same-origin event catalog links advertised by the Planet root."""
+    if not is_planet_disaster_root_url(root_url) or not isinstance(root_data, dict):
+        return []
+    events, seen = [], set()
+    for link in root_data.get("links", []):
+        if not isinstance(link, dict) or link.get("rel") != "child":
+            continue
+        href = str(link.get("href") or "").strip()
+        if not href:
+            continue
+        try:
+            absolute_url = urljoin(root_url, href)
+            parsed = urlsplit(absolute_url)
+        except ValueError:
+            continue
+        path_parts = [part for part in parsed.path.split("/") if part]
+        if (
+            parsed.scheme != "https" or parsed.netloc.casefold() != "data.source.coop"
+            or len(path_parts) != 4 or path_parts[:2] != ["planet", "disasterdata"]
+            or path_parts[-1] != "catalog.json" or absolute_url in seen
+        ):
+            continue
+        seen.add(absolute_url)
+        slug = path_parts[-2]
+        events.append({
+            "title": str(link.get("title") or slug.replace("-", " ").title()),
+            "summary": str(link.get("description") or link.get("title") or ""),
+            "url": absolute_url,
+        })
+    return events
+
+
+def merge_stac_metadata_context(document: dict, inherited_context: dict | None = None) -> dict:
+    """Inherit source metadata and phase labels down a static STAC catalog tree."""
+    context = dict(inherited_context or {})
+    if not isinstance(document, dict):
+        return context
+    properties = document.get("properties") or {}
+    for key in ("license", "providers", "platform", "instruments", "constellation", "vehicle_name", "phase", "odp:phase"):
+        value = document.get(key)
+        if value in (None, "", []):
+            value = properties.get(key)
+        if value not in (None, "", []):
+            context[key] = value
+    if not context.get("phase"):
+        description = " ".join(
+            str(value or "") for value in (
+                document.get("id"), document.get("title"),
+                document.get("description"), properties.get("title"),
+            )
+        ).casefold()
+        if re.search(r"\b(pre[- ]event|baseline)\b", description):
+            context["phase"] = "PRE"
+        elif re.search(r"\bpost[- ]event\b", description):
+            context["phase"] = "POST"
+    else:
+        phase = str(context["phase"]).strip().upper()
+        if phase in {"PRE", "PRE-EVENT", "PRE_EVENT"}:
+            context["phase"] = "PRE"
+        elif phase in {"POST", "POST-EVENT", "POST_EVENT"}:
+            context["phase"] = "POST"
+    return context
+
+
 def crawl_stac(
-    url: str,
-    all_links: list,
-    tiff_links: list,
-    oam_items: list,
-    visited=None,
-    data=None,
-    max_items: int | None = None,
-    max_pages: int | None = None,
-    crawl_state: dict | None = None,
+    url: str, all_links: list, tiff_links: list, oam_items: list,
+    visited=None, data=None, max_items: int | None = None,
+    max_pages: int | None = None, crawl_state: dict | None = None,
+    inherited_context: dict | None = None,
 ):
     if visited is None:
         visited = set()
@@ -1352,8 +1476,8 @@ def crawl_stac(
         data = fetch_json(url)
     if data is None:
         return
+    context = merge_stac_metadata_context(data, inherited_context)
 
-    # Handle FeatureCollections (paginated item lists).
     if data.get("type") == "FeatureCollection":
         crawl_state["pages"] += 1
         if max_pages is not None and crawl_state["pages"] > max_pages:
@@ -1370,17 +1494,13 @@ def crawl_stac(
                     break
             if item_href not in all_links:
                 all_links.append(item_href)
-                process_item_data(item_href, feature, tiff_links, oam_items)
+                process_item_data(item_href, feature, tiff_links, oam_items, context)
 
-    # Follow relational links. Search pagination is GET-only and bounded when requested.
-    links = data.get("links", [])
-    for link in links:
-        href = link.get("href")
-        rel = link.get("rel")
+    for link in data.get("links", []):
+        href, rel = link.get("href"), link.get("rel")
         if not href:
             continue
         abs_href = urljoin(url, href)
-
         if rel == "item" and data.get("type") != "FeatureCollection":
             if max_items is not None and len(all_links) >= max_items:
                 crawl_state["capped"] = True
@@ -1389,7 +1509,7 @@ def crawl_stac(
                 all_links.append(abs_href)
                 item_data = fetch_json(abs_href)
                 if item_data:
-                    process_item_data(abs_href, item_data, tiff_links, oam_items)
+                    process_item_data(abs_href, item_data, tiff_links, oam_items, context)
         elif rel in ["collection", "child", "next"]:
             if rel == "next":
                 method = str(link.get("method") or "GET").upper()
@@ -1403,14 +1523,9 @@ def crawl_stac(
                     crawl_state["capped"] = True
                     continue
             crawl_stac(
-                abs_href,
-                all_links,
-                tiff_links,
-                oam_items,
-                visited=visited,
-                max_items=max_items,
-                max_pages=max_pages,
-                crawl_state=crawl_state,
+                abs_href, all_links, tiff_links, oam_items,
+                visited=visited, max_items=max_items, max_pages=max_pages,
+                crawl_state=crawl_state, inherited_context=context,
             )
 
 
@@ -1924,6 +2039,9 @@ elif active_workflow == "Discover & map":
                     else:
                         st.info("No public catalog matches that search.")
         
+            if st.button("Browse Planet Disaster Data events", key="browse-planet-disaster-data"):
+                st.session_state["stac_catalog_url"] = PLANET_DISASTER_CATALOG_URL
+
             root_url_input = st.text_input(
                 "Data Catalog URL:",
                 key="stac_catalog_url",
@@ -1941,12 +2059,34 @@ elif active_workflow == "Discover & map":
             st.session_state["last_processed_url"] = real_url
 
         crawl_url = real_url
+        if is_planet_disaster_root_url(real_url):
+            with st.spinner("Loading Planet disaster event catalog..."):
+                planet_root = fetch_json(real_url)
+            planet_events = parse_planet_disaster_events(real_url, planet_root or {})
+            if planet_events:
+                selected_event_index = st.selectbox(
+                    "Planet disaster event",
+                    options=list(range(len(planet_events))),
+                    format_func=lambda index: planet_events[index]["title"],
+                    key="planet_disaster_event_selection",
+                )
+                selected_event = planet_events[selected_event_index]
+                if selected_event.get("summary"):
+                    st.caption(selected_event["summary"])
+                if st.button("Open selected event catalog", key="open-planet-disaster-event"):
+                    st.session_state["stac_catalog_url"] = selected_event["url"]
+                    st.rerun()
+                st.info("Choose an event to inspect its imagery. The global catalog is not crawled automatically.")
+            else:
+                st.warning("No same-origin Planet event catalogs were found in the root STAC links.")
+            crawl_url = None
+
         use_api_search = st.checkbox(
             "Search this STAC API with filters instead of browsing catalog links",
             key="use_stac_api_search",
             help="Requires the STAC root to advertise an HTTPS GET search link. Uses core bbox, datetime, collections and limit parameters.",
         )
-        if use_api_search:
+        if use_api_search and crawl_url:
             try:
                 with st.spinner("Checking STAC API search capabilities..."):
                     stac_root = fetch_stac_api_root(real_url)
@@ -2014,13 +2154,23 @@ elif active_workflow == "Discover & map":
                         max_items=STAC_SEARCH_MAX_ITEMS,
                         max_pages=STAC_SEARCH_MAX_PAGES,
                     )
+                elif is_planet_disaster_catalog_url(real_url):
+                    all_links, tiff_links, oam_items, crawl_state = run_crawl(
+                        crawl_url, max_items=PLANET_DISASTER_MAX_ITEMS
+                    )
                 else:
                     all_links, tiff_links, oam_items, crawl_state = run_crawl(crawl_url)
             if crawl_state.get("capped"):
-                st.warning(
-                    f"Discovery reached its safety cap ({STAC_SEARCH_MAX_ITEMS:,} items or "
-                    f"{STAC_SEARCH_MAX_PAGES} pages). Narrow the bbox, date interval, or collections to inspect a smaller result set."
-                )
+                if is_planet_disaster_catalog_url(real_url) and not use_api_search:
+                    st.warning(
+                        f"Planet event discovery stopped at {PLANET_DISASTER_MAX_ITEMS} scenes. "
+                        "Choose a narrower event collection or inspect its STAC links for a smaller scope."
+                    )
+                else:
+                    st.warning(
+                        f"Discovery reached its safety cap ({STAC_SEARCH_MAX_ITEMS:,} items or "
+                        f"{STAC_SEARCH_MAX_PAGES} pages). Narrow the bbox, date interval, or collections to inspect a smaller result set."
+                    )
             if crawl_state.get("post_next"):
                 st.warning(
                     "This STAC API returned a POST-only pagination link. The current workbench follows GET pagination only, so discovery stopped before that page."
@@ -2156,6 +2306,14 @@ elif active_workflow == "Discover & map":
                         st.warning("Could not extract STAC Item IDs for the selected scenes.")
                         return
                         
+                    providers = {str(item.get("provider") or "").casefold() for item in items}
+                    if providers != {"vantor"}:
+                        st.warning(
+                            "Instant Tasking Manager/JOSM tiles are currently available only for Vantor imagery. "
+                            "This source does not have a verified HOT raster collection endpoint; use the OAM handoff or its public STAC/COG URLs instead."
+                        )
+                        return
+
                     ids_str = ",".join(ids)
 
                     tm_url = f"https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"

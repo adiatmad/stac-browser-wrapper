@@ -2,6 +2,14 @@
 
 A Streamlit application for working with STAC imagery metadata and preparing information for HOT OpenAerialMap (OAM) workflows.
 
+## Planet Disaster Data (Source Cooperative)
+
+In **STAC catalog / item**, choose **Browse Planet Disaster Data events** to load Planet's live disaster catalog. Select one event before discovery; the global root is intentionally not crawled as a whole. Selected event discovery is capped at 250 Items.
+
+Planet Crisis Response imagery is licensed **CC-BY-NC-4.0** (© Planet Labs PBC). Planet's OpenStreetMap waiver covers imagery-derived data and vector contributions to OSM; it does not grant commercial reuse of the original imagery. Review the license and metadata in the OAM handoff before submitting.
+
+The workbench uses an explicitly visual TIFF/COG for Planet display/OAM preparation. Analytic and quality-mask assets are not substituted when a visual asset is unavailable. The Vantor HOT TMS/JOSM shortcut is not offered for Planet scenes because the current HOT tile collection is Vantor-specific.
+
 ## What it does
 
 The application includes functionality for:

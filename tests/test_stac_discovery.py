@@ -19,6 +19,11 @@ def load_helpers():
         "build_stac_search_url",
         "find_stac_thumbnail_url",
         "resolve_relative_url",
+        "is_planet_disaster_catalog_url",
+        "is_planet_disaster_root_url",
+        "parse_planet_disaster_events",
+        "merge_stac_metadata_context",
+        "generate_tiff_url_from_stac",
         "crawl_stac",
     }
     body = [
@@ -29,6 +34,7 @@ def load_helpers():
         "Any": object,
         "math": math,
         "urlsplit": urlsplit,
+        "urlparse": __import__("urllib.parse", fromlist=["urlparse"]).urlparse,
         "urlunsplit": urlunsplit,
         "parse_qsl": parse_qsl,
         "urlencode": urlencode,
@@ -128,7 +134,7 @@ class STACDiscoveryTests(unittest.TestCase):
         crawl = self.helpers["crawl_stac"]
         processed = []
 
-        def process_item_data(item_url, feature, tiff_links, oam_items):
+        def process_item_data(item_url, feature, tiff_links, oam_items, inherited_context=None):
             processed.append(feature["id"])
 
         self.helpers["process_item_data"] = process_item_data
@@ -160,7 +166,7 @@ class STACDiscoveryTests(unittest.TestCase):
         crawl = self.helpers["crawl_stac"]
         processed = []
 
-        def process_item_data(item_url, feature, tiff_links, oam_items):
+        def process_item_data(item_url, feature, tiff_links, oam_items, inherited_context=None):
             processed.append(feature["id"])
 
         self.helpers["process_item_data"] = process_item_data
@@ -199,6 +205,83 @@ class STACDiscoveryTests(unittest.TestCase):
             },
         )
         self.assertTrue(post_state["post_next"])
+
+
+    def test_planet_root_lists_only_same_origin_event_catalogs(self):
+        parse_events = self.helpers["parse_planet_disaster_events"]
+        root_url = "https://data.source.coop/planet/disasterdata/catalog.json"
+        root = {"links": [
+            {"rel": "child", "title": "Bhutan GLOF", "href": "bhutan-glof/catalog.json"},
+            {"rel": "child", "title": "External", "href": "https://evil.example/catalog.json"},
+            {"rel": "item", "href": "not-an-event.json"},
+            {"rel": "child", "href": "https://data.source.coop/planet/disasterdata/nepal-flood/catalog.json"},
+            {"rel": "child", "href": "../other/catalog.json"},
+        ]}
+        events = parse_events(root_url, root)
+        self.assertEqual([event["url"] for event in events], [
+            "https://data.source.coop/planet/disasterdata/bhutan-glof/catalog.json",
+            "https://data.source.coop/planet/disasterdata/nepal-flood/catalog.json",
+        ])
+        self.assertEqual(events[0]["title"], "Bhutan GLOF")
+
+    def test_metadata_context_inherits_planet_license_provider_and_phase(self):
+        merge = self.helpers["merge_stac_metadata_context"]
+        root = merge({"license": "CC-BY-NC-4.0", "providers": [{"name": "Planet Labs PBC"}]})
+        phase = merge({"id": "pre-event", "title": "Pre-event baseline imagery"}, root)
+        item = merge({"id": "scene-1", "properties": {"datetime": "2026-10-27T00:00:00Z"}}, phase)
+        self.assertEqual(item["license"], "CC-BY-NC-4.0")
+        self.assertEqual(item["providers"][0]["name"], "Planet Labs PBC")
+        self.assertEqual(item["phase"], "PRE")
+
+    def test_crawler_passes_parent_metadata_context_to_scene_items(self):
+        crawl = self.helpers["crawl_stac"]
+        fetched = {
+            "https://data.source.coop/planet/disasterdata/event/pre-event/catalog.json": {
+                "id": "pre-event", "title": "Pre-event baseline",
+                "links": [{"rel": "item", "href": "items/scene.json"}],
+            },
+            "https://data.source.coop/planet/disasterdata/event/pre-event/items/scene.json": {
+                "id": "scene-1", "properties": {"datetime": "2026-10-27T00:00:00Z"}, "assets": {},
+            },
+        }
+        self.helpers["fetch_json"] = lambda url: fetched.get(url)
+        captured = []
+        def capture_item(item_url, feature, tiff_links, oam_items, inherited_context=None):
+            captured.append(inherited_context or {})
+        self.helpers["process_item_data"] = capture_item
+        crawl(
+            "https://data.source.coop/planet/disasterdata/event/catalog.json",
+            [], [], [],
+            data={
+                "id": "event", "license": "CC-BY-NC-4.0",
+                "providers": [{"name": "Planet Labs PBC"}],
+                "links": [{"rel": "child", "href": "pre-event/catalog.json"}],
+            },
+        )
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(captured[0]["phase"], "PRE")
+        self.assertEqual(captured[0]["license"], "CC-BY-NC-4.0")
+
+    def test_planet_asset_selection_uses_visual_cog_not_analytic_or_masks(self):
+        select_asset = self.helpers["generate_tiff_url_from_stac"]
+        item_url = "https://data.source.coop/planet/disasterdata/event/items/scene.json"
+        item = {"assets": {
+            "analytic": {"href": "analytic.tif", "roles": ["data"], "type": "image/tiff; application=geotiff"},
+            "udm2": {"href": "udm2.tif", "roles": ["data", "mask"], "type": "image/tiff"},
+            "visual": {"href": "visual.tif", "roles": ["data", "visual"], "type": "image/tiff"},
+        }}
+        self.assertEqual(select_asset(item_url, item)[0],
+            "https://data.source.coop/planet/disasterdata/event/items/visual.tif")
+        self.assertIsNone(select_asset(item_url, {"assets": {
+            "analytic": {"href": "analytic.tif", "roles": ["data"], "type": "image/tiff"},
+            "udm": {"href": "udm.tif", "roles": ["data", "mask"], "type": "image/tiff"},
+        }})[0])
+
+    def test_planet_root_is_not_an_event_catalog(self):
+        is_root = self.helpers["is_planet_disaster_root_url"]
+        self.assertTrue(is_root("https://data.source.coop/planet/disasterdata/catalog.json"))
+        self.assertFalse(is_root("https://data.source.coop/planet/disasterdata/bhutan-glof/catalog.json"))
+        self.assertFalse(is_root("http://data.source.coop/planet/disasterdata/catalog.json"))
 
     def test_thumbnail_requires_explicit_thumbnail_role_and_https_image(self):
         helper = self.helpers["find_stac_thumbnail_url"]
