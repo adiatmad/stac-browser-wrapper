@@ -199,7 +199,7 @@ def main() -> None:
                 local_tab = page.get_by_role("tab", name="Local preparation")
                 local_tab.click()
                 page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
-                for stage in ("1 · Inspect locally", "2 · Review report", "3 · Upload manually"):
+                for stage in ("01 · Inspect", "02 · Validate", "03 · Publish manually"):
                     page.get_by_text(stage, exact=True).wait_for()
                 assert page.get_by_role(
                     "heading", name="Choose an imagery source"
@@ -241,7 +241,7 @@ def main() -> None:
 
                 page.get_by_role("tab", name="Local preparation").click()
                 page.get_by_role("heading", name="Local geospatial imagery preparation").wait_for()
-                for stage in ("1 · Inspect locally", "2 · Review report", "3 · Upload manually"):
+                for stage in ("01 · Inspect", "02 · Validate", "03 · Publish manually"):
                     page.get_by_text(stage, exact=True).wait_for()
                 page.wait_for_timeout(300)
                 assert_no_horizontal_overflow(page, "Local preparation at 390px")
