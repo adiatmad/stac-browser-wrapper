@@ -8,7 +8,7 @@ In **STAC catalog / item**, choose **Browse Planet Disaster Data events** to loa
 
 Planet Crisis Response imagery is licensed **CC-BY-NC-4.0** (© Planet Labs PBC). Planet's OpenStreetMap waiver covers imagery-derived data and vector contributions to OSM; it does not grant commercial reuse of the original imagery. Review the license and metadata in the OAM handoff before submitting.
 
-The workbench uses an explicitly visual TIFF/COG for Planet display/OAM preparation. Analytic and quality-mask assets are not substituted when a visual asset is unavailable. The Vantor HOT TMS/JOSM shortcut is not offered for Planet scenes because the current HOT tile collection is Vantor-specific.
+The workbench uses an explicitly visual TIFF/COG for Planet display/OAM preparation. Analytic and quality-mask assets are not substituted when a visual asset is unavailable. For Tasking Manager/iD Editor and JOSM, the verified HOT Vantor tile endpoint is generated automatically for Vantor scenes. Other providers can use the same handoff workflow by supplying a public HTTPS XYZ/TMS tile URL template (with `{z}` or `{zoom}`, `{x}`, and `{y}` placeholders). The source must already expose a tile service: a STAC catalog URL or COG asset URL alone is not a tile endpoint, and this app does not host or generate tiles.
 
 ## What it does
 
