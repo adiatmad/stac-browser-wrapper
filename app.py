@@ -1089,8 +1089,9 @@ def check_oam_duplicate(meta: dict) -> dict:
             "exists": False,
             "oam_id": None,
             "status_str": (
-                "Not found in published OAM catalogue "
-                "(unpublished uploads are not visible to public lookup)"
+                "Inconclusive: no published OAM match found. Unpublished uploads "
+                "are not visible to public lookup, so an active upload may "
+                "still reserve this external_id"
             ),
             "link": "",
             "error": None,
