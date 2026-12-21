@@ -19,15 +19,19 @@ class FakeResponse:
 
 
 class FakeRequests:
-    def __init__(self, responses):
+    def __init__(self, responses, lookup_response=None):
         self.responses = list(responses)
+        self.lookup_response = lookup_response or FakeResponse({}, status_code=404)
         self.calls = []
 
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        if not self.responses:
-            raise AssertionError("Unexpected extra OAM request")
-        response = self.responses.pop(0)
+        if "upload.imagery.hotosm.org/api/v1/uploads/lookup" in url:
+            response = self.lookup_response
+        else:
+            if not self.responses:
+                raise AssertionError("Unexpected extra OAM request")
+            response = self.responses.pop(0)
         if isinstance(response, Exception):
             raise response
         return response
@@ -48,6 +52,7 @@ def load_duplicate_checker(fake_requests, overlap=0.0):
         "HOTOSM_STAC_ITEMS_API": (
             "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
         ),
+        "OAM_UPLOADER_LOOKUP_API": "https://upload.imagery.hotosm.org/api/v1/uploads/lookup",
         "urljoin": urljoin,
         "urlsplit": urlsplit,
         "parse_bbox_2d": lambda bbox: bbox[:4] if bbox and len(bbox) >= 4 else None,
@@ -107,8 +112,8 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertTrue(result["exists"])
         self.assertEqual(result["pages_checked"], 2)
         self.assertEqual(len(requests.calls), 2)
-        self.assertEqual(requests.calls[0][1]["params"], {"bbox": "100.0,-5.0,101.0,-4.0", "limit": 100})
-        self.assertIsNone(requests.calls[1][1]["params"])
+        self.assertEqual(requests.calls[1][1]["params"], {"bbox": "100.0,-5.0,101.0,-4.0", "limit": 100})
+        self.assertIsNone(requests.calls[2][1]["params"])
 
     def test_spatial_duplicate_is_checked_on_later_pages(self):
         requests = FakeRequests([
@@ -176,7 +181,42 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertFalse(result["exists"])
         self.assertTrue(result["status_str"].startswith("Unable to check"))
-        self.assertEqual(len(requests.calls), 0)
+        self.assertEqual(len(requests.calls), 1)
+
+    def test_successful_uploader_lookup_finds_existing_external_id_without_bbox(self):
+        requests = FakeRequests([], lookup_response=FakeResponse({
+            "upload_id": "30360d39-850c-46df-8ef0-fe3fcf47ccca",
+            "item_id": "30360d39-850c-46df-8ef0-fe3fcf47ccca",
+            "external_id": "scene-12",
+            "status": "Succeeded",
+        }))
+        result = load_duplicate_checker(requests)({
+            "provider_item_id": "scene-12",
+        })
+
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["oam_id"], "30360d39-850c-46df-8ef0-fe3fcf47ccca")
+        self.assertIn("Exact external_id", result["status_str"])
+        self.assertIn("30360d39-850c-46df-8ef0-fe3fcf47ccca", result["link"])
+        self.assertEqual(len(requests.calls), 1)
+
+    def test_stac_external_id_property_matches_exactly(self):
+        requests = FakeRequests([page([
+            {"id": "oam-upload-id", "properties": {"oam:external_id": "scene-12"}}
+        ])])
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["oam_id"], "oam-upload-id")
+        self.assertIn("Exact external_id", result["status_str"])
+
+    def test_public_lookup_404_is_inconclusive_not_ready(self):
+        requests = FakeRequests([page([])])
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertFalse(result["exists"])
+        self.assertTrue(result["status_str"].startswith("Inconclusive"))
+        self.assertIn("active uploads", result["status_str"])
 
 
 if __name__ == "__main__":
