@@ -40,6 +40,7 @@ class FakeRequests:
 def load_duplicate_checker(fake_requests, overlap=0.0):
     wanted = {
         "generate_oam_map_link",
+        "_lookup_oam_upload",
         "_fetch_oam_duplicate_features",
         "check_oam_duplicate",
     }
@@ -89,7 +90,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertTrue(result["exists"])
         self.assertEqual(result["oam_id"], "scene-12")
-        self.assertEqual(result["status_str"], "Already exists (Exact ID match)")
+        self.assertEqual(result["status_str"], "Already exists (Exact Item ID match)")
         self.assertEqual(result["pages_checked"], 1)
         self.assertFalse(requests.calls[0][1]["allow_redirects"])
 
@@ -100,7 +101,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         result = load_duplicate_checker(requests)(self.meta())
 
         self.assertFalse(result["exists"])
-        self.assertIn("Not found", result["status_str"])
+        self.assertTrue(result["status_str"].startswith("Inconclusive"))
 
     def test_follows_next_page_and_finds_exact_id_beyond_first_page(self):
         requests = FakeRequests([
@@ -111,7 +112,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertTrue(result["exists"])
         self.assertEqual(result["pages_checked"], 2)
-        self.assertEqual(len(requests.calls), 2)
+        self.assertEqual(len(requests.calls), 3)
         self.assertEqual(requests.calls[1][1]["params"], {"bbox": "100.0,-5.0,101.0,-4.0", "limit": 100})
         self.assertIsNone(requests.calls[2][1]["params"])
 
@@ -137,7 +138,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertFalse(result["exists"])
         self.assertTrue(result["status_str"].startswith("Inconclusive"))
         self.assertEqual(result["pages_checked"], 10)
-        self.assertEqual(len(requests.calls), 10)
+        self.assertEqual(len(requests.calls), 11)
 
     def test_item_cap_applies_if_server_ignores_requested_page_size(self):
         requests = FakeRequests([page([{"id": f"item-{index}"} for index in range(1001)])])
@@ -146,7 +147,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertFalse(result["exists"])
         self.assertTrue(result["status_str"].startswith("Inconclusive"))
         self.assertEqual(result["pages_checked"], 1)
-        self.assertEqual(len(requests.calls), 1)
+        self.assertEqual(len(requests.calls), 2)
 
     def test_rejects_next_link_to_another_host(self):
         requests = FakeRequests([page([], "https://attacker.example/collect")])
@@ -154,7 +155,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertFalse(result["exists"])
         self.assertIn("Check Failed", result["status_str"])
-        self.assertEqual(len(requests.calls), 1)
+        self.assertEqual(len(requests.calls), 2)
 
     def test_rejects_non_get_pagination(self):
         requests = FakeRequests([page([], "?cursor=second", method="POST")])
@@ -162,7 +163,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertFalse(result["exists"])
         self.assertIn("unsupported non-GET", result["status_str"])
-        self.assertEqual(len(requests.calls), 1)
+        self.assertEqual(len(requests.calls), 2)
 
     def test_rejects_repeated_next_link(self):
         requests = FakeRequests([
@@ -173,7 +174,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertFalse(result["exists"])
         self.assertIn("repeated next link", result["status_str"])
-        self.assertEqual(len(requests.calls), 2)
+        self.assertEqual(len(requests.calls), 3)
 
     def test_missing_bbox_is_not_reported_as_not_found(self):
         requests = FakeRequests([])
