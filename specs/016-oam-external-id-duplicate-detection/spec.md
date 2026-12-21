@@ -1,6 +1,6 @@
 # Feature Specification: OAM External-ID Duplicate Detection
 
-**Status:** Implemented on feature branch; CI verification pending.
+**Status:** Core lookup merged; follow-up warning-state correction awaiting CI.
 
 ## User outcome
 
@@ -34,7 +34,7 @@ Before handing imagery to OAM, the mapper can identify an existing successful up
 3. A 404 falls back to the existing bounded STAC search.
 4. STAC fallback compares the source ID with `properties.oam:external_id` using exact equality.
 5. Legacy exact Item-ID and spatial-overlap checks remain available.
-6. A completed search with no published match states that unpublished uploads are not visible to public lookup.
+6. A completed search with no published match is marked inconclusive because public lookup cannot distinguish an unused ID from an unpublished upload. The UI must not show the green “Ready for submission” state.
 7. Existing pagination, request-host validation, page/item caps, and missing-bbox safeguards remain unchanged.
 8. Regression tests cover uploader lookup success, STAC external-ID fallback, and lookup failure.
 
@@ -46,5 +46,5 @@ Before handing imagery to OAM, the mapper can identify an existing successful up
 
 ## Verification
 
-- Automated CI: pending.
+- Core lookup CI: pending confirmation on merged commit. Follow-up warning-state CI: pending.
 - Live production lookup request: not performed; no live upload data or credentials are required for the mocked regression tests.
