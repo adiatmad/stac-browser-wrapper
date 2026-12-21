@@ -2706,7 +2706,7 @@ elif active_workflow == "Discover & map":
             ])
 
             with tab_tm:
-                st.info("Use the verified HOT tile endpoint for Vantor, or provide a compatible public XYZ/TMS tile URL for any other imagery source.")
+                st.info("Vantor uses the verified HOT tile endpoint. For other STAC providers, use an existing public XYZ/TMS tile service from the provider or your own tile server. This app validates and formats the URL; it does not create or host tiles from STAC Items or COG assets.")
                 
                 mosaic_tab_pre, mosaic_tab_post, mosaic_tab_all = st.tabs([
                     f"PRE-Event Baseline ({len(pre_items)} scenes)", 
@@ -2720,7 +2720,7 @@ elif active_workflow == "Discover & map":
                         return
 
                     custom_template = st.text_input(
-                        f"Custom XYZ/TMS tile URL for {category_name} scenes",
+                        f"Existing XYZ/TMS tile URL template for {category_name} scenes",
                         placeholder="https://tiles.example.org/{z}/{x}/{y}.png",
                         key=f"custom_tile_template_{category_name.lower()}",
                         help="Paste a public HTTPS tile URL template. It must already serve the imagery or mosaic you want to use; a STAC catalog URL or COG asset URL alone is not a tile service.",
@@ -2733,7 +2733,7 @@ elif active_workflow == "Discover & map":
                         except ValueError as exc:
                             st.error(str(exc))
                             return
-                        st.caption("Using your custom tile service. The URL is passed through; selected STAC Item IDs are not added automatically.")
+                        st.caption("Using your existing tile service. The URL is passed through unchanged; selected STAC Item IDs are not added automatically. Confirm that this service already serves the intended scenes or mosaic.")
                     elif providers == {"vantor"}:
                         ids = [item["provider_item_id"] for item in items if item.get("provider_item_id")]
                         if not ids:
