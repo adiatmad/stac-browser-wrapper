@@ -67,7 +67,6 @@ class PlanetXYZHandoffTests(unittest.TestCase):
         )
         self.assertIn("/{zoom}/{x}/{y}?", josm_url)
         self.assertNotIn("/{zoom}/{x}/{-y}?", josm_url)
-        self.assertNotIn("/{zoom}/{x}/{y}?", josm_url)
 
     def test_vantor_mosaic_keeps_existing_nodata_behavior(self):
         items = [{"provider_item_id": "B110001101732410"}]
