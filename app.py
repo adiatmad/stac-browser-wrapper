@@ -1028,7 +1028,7 @@ def check_oam_duplicate(meta: dict) -> dict:
                     "exists": True,
                     "oam_id": None,
                     "status_str": (
-                        f"Already used by an OAM upload (status {upload_status}); "
+                        f"Already exists (OAM upload reserved; status {upload_status}); "
                         "do not submit this external_id again"
                     ),
                     "link": "",
@@ -2850,7 +2850,7 @@ elif active_workflow == "Discover & map":
                             if "Already exists" in status_label:
                                 st.warning(status_label)
                                 if meta.get("oam_existing_link"):
-                                    if "Exact ID" in status_label:
+                                    if "Exact" in status_label:
                                         st.link_button("View exact image (HOTOSM Viewer)", meta["oam_existing_link"])
                                     else:
                                         st.link_button("View overlapping image (HOTOSM Viewer)", meta["oam_existing_link"])
