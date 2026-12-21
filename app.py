@@ -836,6 +836,32 @@ def extract_event_name_from_url(url: str) -> str:
         return last_part
     return "stac_event"
 
+def get_url_event_phase(*urls: str | None) -> str:
+    """Return PRE/POST only when a URL path explicitly identifies the event phase."""
+    for url in urls:
+        if not url:
+            continue
+        path = urlparse(str(url)).path.casefold()
+        if re.search(r"(?:^|/)(?:pre[-_]event|baseline)(?:/|$)", path):
+            return "PRE"
+        if re.search(r"(?:^|/)post[-_]event(?:/|$)", path):
+            return "POST"
+    return "OTHER"
+
+
+def build_oam_phase_title(
+    title: str, *, item_url: str | None = None,
+    source_url: str | None = None, phase: str | None = None,
+) -> str:
+    """Add a clear PRE/POST prefix to an OAM title when supported by URL or metadata."""
+    url_phase = get_url_event_phase(item_url, source_url)
+    resolved_phase = url_phase if url_phase in {"PRE", "POST"} else str(phase or "").strip().upper()
+    if resolved_phase not in {"PRE", "POST"}:
+        return title
+    clean_title = re.sub(r"^\[(?:PRE|POST)\]\s*", "", str(title), flags=re.IGNORECASE)
+    return f"[{resolved_phase}] {clean_title}"
+
+
 def get_item_phase(entry: dict) -> str:
     phase = str(entry.get("phase", "")).strip().lower()
     if phase == "pre":
@@ -2737,7 +2763,12 @@ elif active_workflow == "Discover & map":
                             
                             if meta.get("image_source_url"):
                                 prefill = build_oam_prefill_url(
-                                    title=meta["title"],
+                                    title=build_oam_phase_title(
+                                        meta["title"],
+                                        item_url=meta.get("item_url"),
+                                        source_url=meta.get("image_source_url"),
+                                        phase=meta.get("phase"),
+                                    ),
                                     source_url=meta["image_source_url"],
                                     provider=meta.get("provider") or None,
                                     platform=meta.get("platform") or None,
