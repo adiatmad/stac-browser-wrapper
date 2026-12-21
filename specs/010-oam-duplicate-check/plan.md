@@ -1,14 +1,15 @@
-# Plan: Complete and Safe OAM Duplicate Checks
+# Plan: OAM uploader-aware duplicate checks
 
 ## Design
 
-Keep the implementation in the existing `app.py` hosted-app file to preserve the repository's single-file contract. Add one bounded pagination helper that validates each advertised next link before following it. The helper returns fetched features, pages checked, and whether the search was truncated.
+Use the uploader API's external-ID lookup as the authoritative first check. The API returns the OAM upload UUID as `item_id` when status is `Succeeded`. A 404 is not proof that the ID is unused: the public route intentionally hides non-succeeded uploads from non-owners. If lookup does not confirm a result, use the existing bounded STAC bbox search and compare `properties.oam:external_id` exactly, then retain exact Item ID and spatial-overlap fallbacks.
 
-The duplicate checker will compare the provider identifier only with the complete STAC Item ID, retain the existing spatial IoU threshold, and expose incomplete/missing-bbox states explicitly. The UI must not style inconclusive results as ready for submission.
+An ambiguous lookup 404 or lookup transport/server failure must remain a warning state. It must not trigger the current green "Ready for submission" UI.
 
 ## Risks and mitigations
 
-- **Unexpected pagination URLs:** validate HTTPS, hostname, and exact endpoint path before making a request.
-- **Unbounded API traffic:** cap requests at ten pages, preserving the existing 100-item page size.
-- **False readiness:** use a distinct inconclusive status and render it as a warning.
-- **Architecture drift:** keep helpers inline and add tests that extract the actual application functions without importing Streamlit.
+- **Hidden active uploads:** explicitly treat public 404 as inconclusive.
+- **Lookup service outage:** continue catalogue checks, but retain an inconclusive status if no published match is found.
+- **Identifier confusion:** test the source external ID separately from the uploader-generated STAC Item ID.
+- **Redirects:** use a fixed HTTPS HOTOSM endpoint, query parameters, timeout, and disabled redirects.
+- **Architecture drift:** keep the change in app.py and the existing AST-based unit test pattern.
