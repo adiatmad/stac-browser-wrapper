@@ -24,7 +24,7 @@ def load_builder():
 class EditorTileURLTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.build_urls = load_builder()
+        cls.build_urls = staticmethod(load_builder())
 
     def test_xyz_z_template_formats_for_tasking_manager_and_josm(self):
         source = "https://tiles.example.org/{z}/{x}/{y}.png?token=abc"
