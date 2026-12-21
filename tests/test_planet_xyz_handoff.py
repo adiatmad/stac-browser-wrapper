@@ -55,10 +55,18 @@ class PlanetXYZHandoffTests(unittest.TestCase):
             "ids=20261214_054027_20_300b,20261214_054030_10_300b&assets=visual",
         )
         self.assertTrue(josm_url.startswith("tms:https://api.imagery.hotosm.org/"))
-        self.assertIn("/planet-opendata/tiles/WebMercatorQuad/{zoom}/{x}/{y}?", josm_url)
+        self.assertIn("/planet-opendata/tiles/WebMercatorQuad/{zoom}/{x}/{-y}?", josm_url)
         self.assertIn("&assets=visual", josm_url)
         self.assertNotIn("nodata=", tm_url)
         self.assertNotIn("nodata=", josm_url)
+
+    def test_josm_tms_template_flips_xyz_y_coordinate(self):
+        items = [{"provider_item_id": "scene-1"}]
+        _, josm_url = self.helpers["build_hot_mosaic_tile_urls"](
+            "planet-opendata", items
+        )
+        self.assertIn("/{zoom}/{x}/{-y}?", josm_url)
+        self.assertNotIn("/{zoom}/{x}/{y}?", josm_url)
 
     def test_vantor_mosaic_keeps_existing_nodata_behavior(self):
         items = [{"provider_item_id": "B110001101732410"}]
@@ -69,6 +77,7 @@ class PlanetXYZHandoffTests(unittest.TestCase):
         self.assertIn("/vantor-opendata/tiles/WebMercatorQuad/{z}/{x}/{y}?", tm_url)
         self.assertTrue(tm_url.endswith("ids=B110001101732410&assets=visual&nodata=0"))
         self.assertTrue(josm_url.endswith("ids=B110001101732410&assets=visual&nodata=0"))
+        self.assertIn("/{zoom}/{x}/{-y}?", josm_url)
 
     def test_builder_rejects_missing_item_ids(self):
         with self.assertRaisesRegex(ValueError, "STAC Item IDs"):
@@ -95,7 +104,6 @@ class PlanetXYZHandoffTests(unittest.TestCase):
         self.assertFalse(
             is_planet("http://data.source.coop/planet/disasterdata/event/items/scene-1.json")
         )
-
 
     def test_ui_routes_planet_scenes_and_displays_license_and_url_warning(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
