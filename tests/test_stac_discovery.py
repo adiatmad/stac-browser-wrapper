@@ -423,6 +423,32 @@ class STACDiscoveryTests(unittest.TestCase):
         post = merge({"properties": {"phase": "post-event"}})
         self.assertEqual(post["phase"], "POST")
 
+    def test_child_catalog_phase_overrides_ambiguous_parent_description(self):
+        merge = self.helpers["merge_stac_metadata_context"]
+        root = merge({
+            "id": "tanzania-dar-es-salaam-floods-2026-12-15",
+            "title": "Tanzania Dar es Salaam Floods",
+            "description": "Catalog containing pre-event and post-event imagery.",
+        })
+        self.assertNotIn("phase", root)
+
+        pre = merge({
+            "id": "pre-event",
+            "title": "Pre-event imagery",
+        }, root)
+        post = merge({
+            "id": "post-event",
+            "title": "Post-event imagery",
+        }, root)
+        self.assertEqual(pre["phase"], "PRE")
+        self.assertEqual(post["phase"], "POST")
+
+        post_item = merge({
+            "id": "20261216_085605_80_3013",
+            "properties": {"datetime": "2026-12-16T08:56:05Z"},
+        }, post)
+        self.assertEqual(post_item["phase"], "POST")
+
     def test_crawler_passes_parent_metadata_context_to_scene_items(self):
         crawl = self.helpers["crawl_stac"]
         fetched = {
