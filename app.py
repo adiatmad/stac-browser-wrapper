@@ -1707,7 +1707,7 @@ def load_planet_disaster_events(root_url: str) -> list[dict]:
 
 
 def merge_stac_metadata_context(document: dict, inherited_context: dict | None = None) -> dict:
-    """Inherit source metadata and phase labels down a static STAC catalog tree."""
+    """Inherit source metadata while letting each STAC node define its own phase."""
     context = dict(inherited_context or {})
     if not isinstance(document, dict):
         return context
@@ -1718,18 +1718,33 @@ def merge_stac_metadata_context(document: dict, inherited_context: dict | None =
             value = properties.get(key)
         if value not in (None, "", []):
             context[key] = value
-    if not context.get("phase"):
+
+    # A child catalog's phase is more specific than its parent's phase. Do not
+    # infer a phase from a root description that mentions both phases.
+    explicit_phase = document.get("phase") or document.get("odp:phase")
+    if explicit_phase in (None, "", []):
+        explicit_phase = properties.get("phase") or properties.get("odp:phase")
+    if explicit_phase not in (None, "", []):
+        phase_text = str(explicit_phase).strip().upper()
+        if phase_text in {"PRE", "PRE-EVENT", "PRE_EVENT"}:
+            context["phase"] = "PRE"
+        elif phase_text in {"POST", "POST-EVENT", "POST_EVENT"}:
+            context["phase"] = "POST"
+        else:
+            context["phase"] = explicit_phase
+    else:
         description = " ".join(
             str(value or "") for value in (
                 document.get("id"), document.get("title"),
                 document.get("description"), properties.get("title"),
             )
         ).casefold()
-        if re.search(r"\b(pre[- ]event|baseline)\b", description):
-            context["phase"] = "PRE"
-        elif re.search(r"\bpost[- ]event\b", description):
-            context["phase"] = "POST"
-    else:
+        is_pre = bool(re.search(r"\b(pre[- ]event|baseline)\b", description))
+        is_post = bool(re.search(r"\bpost[- ]event\b", description))
+        if is_pre != is_post:
+            context["phase"] = "PRE" if is_pre else "POST"
+
+    if context.get("phase"):
         phase = str(context["phase"]).strip().upper()
         if phase in {"PRE", "PRE-EVENT", "PRE_EVENT"}:
             context["phase"] = "PRE"
