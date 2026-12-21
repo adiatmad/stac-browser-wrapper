@@ -1591,7 +1591,7 @@ def build_hot_mosaic_tile_urls(
     base = f"https://api.imagery.hotosm.org/raster/collections/{collection_id}/tiles/WebMercatorQuad"
     return (
         f"{base}/{{z}}/{{x}}/{{y}}?{query}",
-        f"tms:{base}/{{zoom}}/{{x}}/{{-y}}?{query}",
+        f"tms:{base}/{{zoom}}/{{x}}/{{y}}?{query}",
     )
 
 
