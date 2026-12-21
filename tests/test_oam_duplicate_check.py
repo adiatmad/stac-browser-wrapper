@@ -23,12 +23,14 @@ class FakeRequests:
         self.responses = list(responses)
         self.lookup_response = lookup_response or FakeResponse({}, status_code=404)
         self.calls = []
+        self.lookup_calls = []
 
     def get(self, url, **kwargs):
-        self.calls.append((url, kwargs))
         if url == "https://upload.imagery.hotosm.org/api/v1/uploads/lookup":
+            self.lookup_calls.append((url, kwargs))
             response = self.lookup_response
         else:
+            self.calls.append((url, kwargs))
             if not self.responses:
                 raise AssertionError("Unexpected extra OAM request")
             response = self.responses.pop(0)
@@ -98,8 +100,8 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertEqual(result["oam_id"], "30360d39-850c-46df-8ef0-fe3fcf47ccca")
         self.assertEqual(result["status_str"], "Already exists (External ID match)")
         self.assertIn("/30360d39-850c-46df-8ef0-fe3fcf47ccca", result["link"])
-        self.assertEqual(requests.calls[0][1]["params"], {"external_id": "scene-12"})
-        self.assertEqual(len(requests.calls), 1)
+        self.assertEqual(requests.lookup_calls[0][1]["params"], {"external_id": "scene-12"})
+        self.assertEqual(len(requests.lookup_calls), 1)
 
     def test_stac_oam_external_id_matches_source_id(self):
         requests = FakeRequests([
@@ -123,7 +125,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
 
         self.assertFalse(result["exists"])
         self.assertTrue(result["status_str"].startswith("Check Failed"))
-        self.assertEqual(len(requests.calls), 1)
+        self.assertEqual(len(requests.lookup_calls), 1)
 
     def test_exact_item_id_matches(self):
         requests = FakeRequests([page([{"id": "scene-12", "properties": {"title": "Other title"}}])])
