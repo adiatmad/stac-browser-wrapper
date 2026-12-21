@@ -1,13 +1,13 @@
-# Tasks: Complete and Safe OAM Duplicate Checks
+# Tasks: OAM uploader-aware duplicate checks
 
-- [x] Inspect repository instructions, duplicate-check implementation, UI result rendering, and CI test workflow.
-- [x] Define bounded pagination, exact-ID matching, and inconclusive-result acceptance criteria.
-- [x] Follow advertised same-endpoint HTTPS GET pagination links with a ten-page cap.
-- [x] Replace title substring matching with exact STAC Item ID equality.
-- [x] Keep spatial-overlap checks active across all fetched pages.
-- [x] Distinguish complete no-match, inconclusive page-cap, missing bbox, and request failure states in the UI.
-- [x] Add focused regression tests for later-page ID/spatial matches, false-positive title matches, pagination limits, unsafe links, and missing bbox.
-- [x] Run focused and full unit tests; all tests passed in CI.
-- [x] Verify GitHub Actions unit, dependency compatibility, and browser smoke jobs; all three passed in run 42134690444.
-- [x] Inspect the complete diff and confirm OAM/local-raster safeguards are unchanged.
-- [ ] Verify the live HOTOSM API pagination shape separately; do not infer live-service behavior from mocks.
+- [x] Inspect app instructions, existing duplicate checker, tests, and UI status rendering.
+- [x] Verify the latest HOTOSM/OpenAerialMap uploader lookup route and STAC extension schema on upstream main.
+- [x] Add uploader external-ID lookup before STAC search.
+- [x] Treat public 404 and lookup failures as inconclusive when no published STAC match exists.
+- [x] Match exact `properties.oam:external_id` values.
+- [x] Preserve exact Item ID, spatial overlap, pagination limits, and trusted-link checks.
+- [x] Add regression tests for uploader success, STAC external-ID matching, and ambiguous 404.
+- [ ] Run focused and full unit tests in CI.
+- [ ] Verify desktop/mobile browser smoke checks.
+- [ ] Verify live production uploader lookup response for a known published item.
+- [ ] Review full diff and confirm upload/publication safeguards are unchanged.
