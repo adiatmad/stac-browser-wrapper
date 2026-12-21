@@ -1250,7 +1250,14 @@ def normalize_planet_disaster_browser_url(url: str) -> str:
     path = parsed.path.rstrip("/")
     if path == "/planet/disasterdata":
         return PLANET_DISASTER_CATALOG_URL
-    match = re.fullmatch(r"/planet/disasterdata/([a-z0-9][a-z0-9-]*)", path, re.IGNORECASE)
+    # Source Cooperative browser links can be pasted either as the event page
+    # or as its explicit /catalog.json document. Both must resolve to the
+    # data.source.coop STAC endpoint used by the catalog crawler.
+    match = re.fullmatch(
+        r"/planet/disasterdata/([a-z0-9][a-z0-9-]*)(?:/catalog\.json)?",
+        path,
+        re.IGNORECASE,
+    )
     if match:
         return f"https://data.source.coop/planet/disasterdata/{match.group(1)}/catalog.json"
     return str(url or "").strip()
