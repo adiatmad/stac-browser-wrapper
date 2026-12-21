@@ -1,6 +1,6 @@
 # Feature Specification: OAM External-ID Duplicate Detection
 
-**Status:** Core lookup merged; follow-up warning-state correction awaiting CI.
+**Status:** Core lookup merged; follow-up warning-state correction CI verified.
 
 ## User outcome
 
@@ -46,5 +46,6 @@ Before handing imagery to OAM, the mapper can identify an existing successful up
 
 ## Verification
 
-- Core lookup CI: pending confirmation on merged commit. Follow-up warning-state CI: pending.
-- Live production lookup request: not performed; no live upload data or credentials are required for the mocked regression tests.
+- Core lookup CI passed on merged commit `348842b66ee620f715dbc48370b7ca80de7da611` (run [50749310178](https://github.com/adiatmad/stac-browser-wrapper/actions/runs/50749310178)).
+- Follow-up PR #43 unit, dependency-compatibility, desktop/mobile browser-smoke, and PR review jobs passed (runs [50749462567](https://github.com/adiatmad/stac-browser-wrapper/actions/runs/50749462567) and [50749462541](https://github.com/adiatmad/stac-browser-wrapper/actions/runs/50749462541)).
+- Live production lookup request: not verified; the endpoint was inaccessible from the available web fetch. Upstream route and response semantics were verified from source.
