@@ -33,7 +33,7 @@ Sources:
 
 1. Planet selections use HOT's `planet-opendata` collection and their selected STAC Item IDs.
 2. Planet URLs include `assets=visual` and do not add an unverified `nodata` override.
-3. Tasking Manager/iD URLs use `{z}/{x}/{y}`; JOSM URLs use the `tms:` prefix and `{zoom}/{x}/{y}`.
+3. Tasking Manager/iD URLs use XYZ `{z}/{x}/{y}`; JOSM URLs use the `tms:` prefix and flip Y with `{zoom}/{x}/{-y}` because HOT serves XYZ tiles.
 4. Planet detection uses `item_url` and does not depend on provider label text.
 5. Vantor URLs retain `vantor-opendata`, `assets=visual`, and `nodata=0`.
 6. Planet license and waiver guidance is visible near generated URLs.
@@ -49,6 +49,8 @@ Sources:
 
 ## Verification
 
-- Automated CI: see the checks on PR #45.
+- HOT TileJSON was queried with the six selected Planet scene IDs and returned a valid mosaic template.
+- HOT's imagery guide documents XYZ tiles; OpenStreetMap's TMS guidance specifies the negative Y placeholder for TMS clients using XYZ tile services.
+- Automated CI: see the checks on the follow-up fix PR.
 - HOT STAC and TileJSON requests: performed for a live Planet sample item.
 - Actual tile pixels and editor rendering: not independently verified.
