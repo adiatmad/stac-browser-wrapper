@@ -31,6 +31,8 @@ def load_helpers():
         "is_vantor_open_data_root_url",
         "parse_vantor_open_data_events",
         "build_oam_prefill_url",
+        "get_url_event_phase",
+        "build_oam_phase_title",
         "normalize_planet_disaster_browser_url",
         "build_editor_tile_urls",
         "parse_planet_disaster_events",
@@ -83,6 +85,27 @@ class STACDiscoveryTests(unittest.TestCase):
     def setUpClass(cls):
         cls.helpers = load_helpers()
         cls.fetch_json = cls.helpers["fetch_json"]
+
+    def test_oam_prefill_title_uses_event_phase_from_item_or_source_url(self):
+        title = "Dar es Salaam flood imagery"
+        build_title = self.helpers["build_oam_phase_title"]
+
+        self.assertEqual(
+            build_title(title, item_url="https://data.source.coop/planet/event/post-event/items/scene-1.json"),
+            "[POST] Dar es Salaam flood imagery",
+        )
+        self.assertEqual(
+            build_title(title, source_url="https://data.source.coop/planet/event/pre-event/scene.tif"),
+            "[PRE] Dar es Salaam flood imagery",
+        )
+        self.assertEqual(
+            build_title("[PRE] " + title, item_url="https://data.source.coop/planet/event/post-event/items/scene-1.json"),
+            "[POST] Dar es Salaam flood imagery",
+        )
+        self.assertEqual(
+            build_title(title, item_url="https://example.org/imagery/scene.tif"),
+            title,
+        )
 
     def test_fetch_json_retries_read_timeouts_before_succeeding(self):
         fetch = self.__class__.fetch_json
