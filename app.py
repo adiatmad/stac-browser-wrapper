@@ -1665,12 +1665,11 @@ def merge_planet_disaster_events(root_events: list[dict], supplemental_events: l
         and event.get("url")
         and event["url"] not in existing
     ]
-    additions.sort(
-        key=lambda event: (
-            re.search(r"20\\d{2}-\\d{2}-\\d{2}", str(event.get("url") or "")) or [""]
-        )[0],
-        reverse=True,
-    )
+    def event_date(event):
+        match = re.search(r"20\\d{2}-\\d{2}-\\d{2}", str(event.get("url") or ""))
+        return match.group(0) if match else ""
+
+    additions.sort(key=event_date, reverse=True)
     return additions + list(root_events)
 
 
