@@ -40,6 +40,7 @@ PLANET_DISASTER_CATALOG_URL = "https://data.source.coop/planet/disasterdata/cata
 PLANET_DISASTER_LICENSE = "CC-BY-NC-4.0"
 PLANET_DISASTER_PROVIDER = "Planet Labs PBC"
 PLANET_DISASTER_MAX_ITEMS = 250
+TILE_URL_WARNING_THRESHOLD = 7000
 VANTOR_OPEN_DATA_CATALOG_URL = "https://vantor-opendata.s3.amazonaws.com/events/catalog.json"
 VANTOR_OPEN_DATA_LICENSE = "CC-BY-NC-4.0"
 VANTOR_OPEN_DATA_PROVIDER = "Vantor"
@@ -1567,6 +1568,38 @@ def is_planet_disaster_catalog_url(url: str) -> bool:
     return parsed.scheme == "https" and parsed.netloc.casefold() == "data.source.coop" and parsed.path.startswith("/planet/disasterdata/")
 
 
+def build_hot_mosaic_tile_urls(
+    collection_id: str, items: list[dict], *, nodata: str | None = None
+) -> tuple[str, str]:
+    """Build HOT TiTiler mosaic URLs for selected STAC items."""
+    if not re.fullmatch(r"[a-z0-9-]+", str(collection_id or "")):
+        raise ValueError("A valid HOT STAC collection ID is required.")
+
+    ids = [
+        str(item.get("provider_item_id") or "").strip()
+        for item in items
+        if str(item.get("provider_item_id") or "").strip()
+    ]
+    if not ids:
+        raise ValueError("Could not extract STAC Item IDs for these scenes.")
+
+    ids_str = ",".join(quote(item_id, safe="") for item_id in ids)
+    query = f"ids={ids_str}&assets=visual"
+    if nodata is not None:
+        query += f"&nodata={quote(str(nodata), safe='')}"
+
+    base = f"https://api.imagery.hotosm.org/raster/collections/{collection_id}/tiles/WebMercatorQuad"
+    return (
+        f"{base}/{{z}}/{{x}}/{{y}}?{query}",
+        f"tms:{base}/{{zoom}}/{{x}}/{{y}}?{query}",
+    )
+
+
+def is_long_tile_url(url: str, threshold: int = TILE_URL_WARNING_THRESHOLD) -> bool:
+    """Flag potentially fragile long URLs; threshold is advisory, not a HOT limit."""
+    return len(str(url or "")) >= threshold
+
+
 def is_planet_disaster_root_url(url: str) -> bool:
     try:
         parsed = urlsplit(str(url or "").strip())
@@ -2706,11 +2739,11 @@ elif active_workflow == "Discover & map":
             ])
 
             with tab_tm:
-                st.info("Use the verified HOT tile endpoint for Vantor, or provide a compatible public XYZ/TMS tile URL for any other imagery source.")
-                
+                st.info("Use the verified HOT tile endpoints for Vantor and Planet Disaster Data, or provide an existing public XYZ/TMS tile URL for another imagery source.")
+
                 mosaic_tab_pre, mosaic_tab_post, mosaic_tab_all = st.tabs([
-                    f"PRE-Event Baseline ({len(pre_items)} scenes)", 
-                    f"POST-Event Damage ({len(post_items)} scenes)", 
+                    f"PRE-Event Baseline ({len(pre_items)} scenes)",
+                    f"POST-Event Damage ({len(post_items)} scenes)",
                     f"ALL Scenes ({len(all_items)} scenes)"
                 ])
 
@@ -2726,6 +2759,8 @@ elif active_workflow == "Discover & map":
                         help="Paste a public HTTPS tile URL template. It must already serve the imagery or mosaic you want to use; a STAC catalog URL or COG asset URL alone is not a tile service.",
                     )
                     providers = {str(item.get("provider") or "").casefold() for item in items}
+                    is_planet = all(is_planet_disaster_catalog_url(item.get("item_url", "")) for item in items)
+                    is_vantor = providers == {"vantor"}
 
                     if custom_template.strip():
                         try:
@@ -2734,18 +2769,34 @@ elif active_workflow == "Discover & map":
                             st.error(str(exc))
                             return
                         st.caption("Using your custom tile service. The URL is passed through; selected STAC Item IDs are not added automatically.")
-                    elif providers == {"vantor"}:
-                        ids = [item["provider_item_id"] for item in items if item.get("provider_item_id")]
-                        if not ids:
-                            st.warning("Could not extract STAC Item IDs for the Vantor scenes.")
+                    elif is_planet:
+                        try:
+                            tm_url, josm_url = build_hot_mosaic_tile_urls("planet-opendata", items)
+                        except ValueError as exc:
+                            st.warning(str(exc))
                             return
-                        ids_str = ",".join(ids)
-                        tm_url = f"https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{z}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"
-                        josm_url = f"tms:https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{{zoom}}/{{x}}/{{y}}?ids={ids_str}&assets=visual&nodata=0"
+                        st.caption("Using the HOT Planet Open Data collection endpoint for these scenes.")
+                    elif is_vantor:
+                        try:
+                            tm_url, josm_url = build_hot_mosaic_tile_urls("vantor-opendata", items, nodata="0")
+                        except ValueError as exc:
+                            st.warning(str(exc))
+                            return
                         st.caption("Using the verified HOT Vantor collection endpoint for these scenes.")
                     else:
                         st.info("No verified HOT tile endpoint is known for this source. Paste a compatible public XYZ/TMS URL template above. A public STAC or COG URL cannot be used directly as a tile template.")
                         return
+
+                    if is_planet:
+                        st.info("Planet Disaster Data is licensed under CC-BY-NC-4.0 (non-commercial). Review the [Planet OpenStreetMap waiver](https://source.coop/planet/disasterdata#openstreetmap-waiver) and the source terms before use.")
+
+                    longest_url = max(len(tm_url), len(josm_url))
+                    if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):
+                        st.warning(
+                            f"This tile URL is long ({longest_url:,} characters). Some clients or servers may reject long URLs. "
+                            "Reduce the scene selection or use the PRE/POST tabs to create shorter layers. "
+                            "This is a precaution; HOT's published URL-length limit has not been confirmed."
+                        )
 
                     st.markdown("**1. For Tasking Manager & iD Editor:**")
                     st.caption("Copy this XYZ URL and paste it into the editor's custom imagery field or the Tasking Manager imagery configuration.")
@@ -2755,12 +2806,12 @@ elif active_workflow == "Discover & map":
                     st.caption("Go to Imagery > Imagery Preferences > + TMS, and paste this URL.")
                     st.code(josm_url, language="text")
 
-                    if not custom_template.strip() and providers == {"vantor"}:
+                    if not custom_template.strip() and (is_planet or is_vantor):
                         ids = [item["provider_item_id"] for item in items if item.get("provider_item_id")]
                         with st.expander("Advanced: View the exact image IDs in this layer"):
                             st.markdown("The images will render in this exact order (top ID renders in front).")
                             for idx, img_id in enumerate(ids, 1):
-                                st.markdown(f"`{idx}. {img_id}`")
+                                st.markdown(f"{idx}. {img_id}")
 
                 with mosaic_tab_pre:
                     render_instant_tms_workflow(pre_items, "PRE")
