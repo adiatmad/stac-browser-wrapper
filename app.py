@@ -760,6 +760,7 @@ except ImportError:
 # ---------- Constants ----------
 OAM_DEFAULT_LICENSE = ""
 HOTOSM_STAC_ITEMS_API = "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
+OAM_UPLOAD_LOOKUP_API = "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
 
 DEFAULT_SAMPLE_URL = (
     "https://browser.moregeo.it/external/vantor-opendata.s3.amazonaws.com/"
@@ -986,17 +987,68 @@ def check_oam_duplicate(meta: dict) -> dict:
             "pages_checked": 0,
         }
 
-    bbox_str = ",".join(str(v) for v in stac_bbox)
-    params = {"bbox": bbox_str, "limit": 100}
     try:
+        # OAM's public lookup resolves successful uploads from their original
+        # external_id. Its 404 intentionally hides both unknown and unpublished
+        # uploads, so only a 200 response can confirm a successful upload here.
+        if provider_item_id:
+            lookup_response = requests.get(
+                OAM_UPLOAD_LOOKUP_API,
+                params={"external_id": provider_item_id},
+                headers=headers,
+                timeout=10,
+                allow_redirects=False,
+            )
+            if lookup_response.status_code == 200:
+                lookup = lookup_response.json()
+                if (
+                    not isinstance(lookup, dict)
+                    or lookup.get("external_id") != provider_item_id
+                    or lookup.get("status") != "Succeeded"
+                    or not isinstance(lookup.get("item_id"), str)
+                    or not lookup["item_id"].strip()
+                ):
+                    raise ValueError(
+                        "OAM upload lookup returned an invalid published-upload response."
+                    )
+                oam_id = lookup["item_id"].strip()
+                return {
+                    "exists": True,
+                    "oam_id": oam_id,
+                    "status_str": "Already exists (External ID match)",
+                    "link": generate_oam_map_link(oam_id),
+                    "error": None,
+                    "pages_checked": 0,
+                }
+            if lookup_response.status_code != 404:
+                raise ValueError(
+                    f"OAM upload lookup returned HTTP {lookup_response.status_code}."
+                )
+
+        bbox_str = ",".join(str(v) for v in stac_bbox)
+        params = {"bbox": bbox_str, "limit": 100}
         features, pages_checked, incomplete = _fetch_oam_duplicate_features(
             params, headers
         )
         for item in features:
             stac_id = str(item.get("id") or "")
+            properties = item.get("properties") or {}
+            external_id = str(properties.get("oam:external_id") or "").strip()
 
-            # STAC IDs are identifiers, not title fragments. Exact equality
-            # avoids matching unrelated items whose titles merely contain an ID.
+            # OAM's STAC extension stores the original source identifier here;
+            # the STAC Item ID is a separate OAM-generated upload identifier.
+            if provider_item_id and external_id == provider_item_id:
+                return {
+                    "exists": True,
+                    "oam_id": stac_id or None,
+                    "status_str": "Already exists (External ID match)",
+                    "link": generate_oam_map_link(stac_id),
+                    "error": None,
+                    "pages_checked": pages_checked,
+                }
+
+            # Retain exact Item-ID matching for older items that predate
+            # publication of oam:external_id.
             if provider_item_id and stac_id == provider_item_id:
                 return {
                     "exists": True,
@@ -1036,7 +1088,10 @@ def check_oam_duplicate(meta: dict) -> dict:
         return {
             "exists": False,
             "oam_id": None,
-            "status_str": "Not found in v2 database (all returned pages checked)",
+            "status_str": (
+                "Not found in published OAM catalogue "
+                "(unpublished uploads are not visible to public lookup)"
+            ),
             "link": "",
             "error": None,
             "pages_checked": pages_checked,

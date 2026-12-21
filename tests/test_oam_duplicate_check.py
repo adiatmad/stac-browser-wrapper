@@ -19,15 +19,21 @@ class FakeResponse:
 
 
 class FakeRequests:
-    def __init__(self, responses):
+    def __init__(self, responses, lookup_response=None):
         self.responses = list(responses)
+        self.lookup_response = lookup_response or FakeResponse({}, status_code=404)
         self.calls = []
+        self.lookup_calls = []
 
     def get(self, url, **kwargs):
-        self.calls.append((url, kwargs))
-        if not self.responses:
-            raise AssertionError("Unexpected extra OAM request")
-        response = self.responses.pop(0)
+        if url == "https://upload.imagery.hotosm.org/api/v1/uploads/lookup":
+            self.lookup_calls.append((url, kwargs))
+            response = self.lookup_response
+        else:
+            self.calls.append((url, kwargs))
+            if not self.responses:
+                raise AssertionError("Unexpected extra OAM request")
+            response = self.responses.pop(0)
         if isinstance(response, Exception):
             raise response
         return response
@@ -47,6 +53,9 @@ def load_duplicate_checker(fake_requests, overlap=0.0):
         "requests": fake_requests,
         "HOTOSM_STAC_ITEMS_API": (
             "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
+        ),
+        "OAM_UPLOAD_LOOKUP_API": (
+            "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
         ),
         "urljoin": urljoin,
         "urlsplit": urlsplit,
@@ -77,6 +86,64 @@ class OAMDuplicateCheckTests(unittest.TestCase):
             "bbox": [100.0, -5.0, 101.0, -4.0],
             "geometry": None,
         }
+
+    def test_successful_external_id_lookup_returns_oam_item_id(self):
+        requests = FakeRequests(
+            [],
+            lookup_response=FakeResponse({
+                "external_id": "scene-12",
+                "upload_id": "30360d39-850c-46df-8ef0-fe3fcf47ccca",
+                "item_id": "30360d39-850c-46df-8ef0-fe3fcf47ccca",
+                "status": "Succeeded",
+            }),
+        )
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["oam_id"], "30360d39-850c-46df-8ef0-fe3fcf47ccca")
+        self.assertEqual(result["status_str"], "Already exists (External ID match)")
+        self.assertIn("/30360d39-850c-46df-8ef0-fe3fcf47ccca", result["link"])
+        self.assertEqual(requests.lookup_calls[0][1]["params"], {"external_id": "scene-12"})
+        self.assertEqual(len(requests.lookup_calls), 1)
+
+    def test_malformed_successful_lookup_is_a_check_failure(self):
+        requests = FakeRequests(
+            [],
+            lookup_response=FakeResponse({
+                "external_id": "different-source",
+                "item_id": "oam-upload-uuid",
+                "status": "Succeeded",
+            }),
+        )
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertFalse(result["exists"])
+        self.assertIn("invalid published-upload response", result["status_str"])
+        self.assertEqual(len(requests.calls), 0)
+
+    def test_stac_oam_external_id_matches_source_id(self):
+        requests = FakeRequests([
+            page([{
+                "id": "oam-upload-uuid",
+                "properties": {"oam:external_id": "scene-12"},
+            }])
+        ])
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["oam_id"], "oam-upload-uuid")
+        self.assertEqual(result["status_str"], "Already exists (External ID match)")
+
+    def test_lookup_failure_does_not_claim_item_is_missing(self):
+        requests = FakeRequests(
+            [],
+            lookup_response=ConnectionError("OAM lookup unavailable"),
+        )
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertFalse(result["exists"])
+        self.assertTrue(result["status_str"].startswith("Check Failed"))
+        self.assertEqual(len(requests.lookup_calls), 1)
 
     def test_exact_item_id_matches(self):
         requests = FakeRequests([page([{"id": "scene-12", "properties": {"title": "Other title"}}])])
