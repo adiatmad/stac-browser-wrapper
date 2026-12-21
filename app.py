@@ -1594,11 +1594,116 @@ def parse_planet_disaster_events(root_url: str, root_data: dict) -> list[dict]:
     return events
 
 
+def parse_planet_disaster_directory_events(directory_url: str, directory_html: str) -> list[dict]:
+    """Return direct event folders from the public Source Cooperative directory listing."""
+    from html.parser import HTMLParser
+
+    try:
+        directory = urlsplit(directory_url)
+    except ValueError:
+        return []
+    if (
+        directory.scheme != "https"
+        or directory.netloc.casefold() not in {"source.coop", "www.source.coop"}
+        or directory.path.rstrip("/") != "/planet/disasterdata"
+    ):
+        return []
+
+    class DirectoryLinkParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.events = []
+            self.seen = set()
+
+        def handle_starttag(self, tag, attrs):
+            if tag.lower() != "a":
+                return
+            href = dict(attrs).get("href")
+            if not href:
+                return
+            try:
+                parsed = urlsplit(urljoin(directory_url, href))
+            except ValueError:
+                return
+            match = re.fullmatch(
+                r"/planet/disasterdata/([a-z0-9][a-z0-9-]*)/?",
+                parsed.path,
+                re.IGNORECASE,
+            )
+            if (
+                parsed.scheme != "https"
+                or parsed.netloc.casefold() not in {"source.coop", "www.source.coop"}
+                or not match
+            ):
+                return
+            slug = match.group(1)
+            catalog_url = f"https://data.source.coop/planet/disasterdata/{slug}/catalog.json"
+            if catalog_url in self.seen:
+                return
+            self.seen.add(catalog_url)
+            self.events.append({
+                "title": slug.replace("-", " ").title(),
+                "summary": "",
+                "url": catalog_url,
+            })
+
+    parser = DirectoryLinkParser()
+    parser.feed(str(directory_html or ""))
+    return parser.events
+
+
+def merge_planet_disaster_events(root_events: list[dict], supplemental_events: list[dict]) -> list[dict]:
+    """Keep root-catalog order and prepend unique, date-ordered directory additions."""
+    existing = {
+        str(event.get("url") or "")
+        for event in root_events
+        if isinstance(event, dict)
+    }
+    additions = [
+        event for event in supplemental_events
+        if isinstance(event, dict)
+        and event.get("url")
+        and event["url"] not in existing
+    ]
+    additions.sort(
+        key=lambda event: (
+            re.search(r"20\\d{2}-\\d{2}-\\d{2}", str(event.get("url") or "")) or [""]
+        )[0],
+        reverse=True,
+    )
+    return additions + list(root_events)
+
+
 @st.cache_data(show_spinner=False, ttl=600)
 def load_planet_disaster_events(root_url: str) -> list[dict]:
-    """Cache the small root catalog; the event catalog itself is crawled separately."""
+    """Load STAC child links and supplement events omitted from the root catalog."""
     root_data = fetch_json(root_url)
-    return parse_planet_disaster_events(root_url, root_data or {})
+    root_events = parse_planet_disaster_events(root_url, root_data or {})
+    try:
+        response = requests.get(
+            "https://source.coop/planet/disasterdata/",
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+        directory_events = parse_planet_disaster_directory_events(
+            "https://source.coop/planet/disasterdata/",
+            response.text,
+        )
+        existing_urls = {event["url"] for event in root_events}
+        supplemental_events = []
+        for event in directory_events:
+            if event["url"] in existing_urls:
+                continue
+            catalog_data = fetch_json(event["url"])
+            if not isinstance(catalog_data, dict) or catalog_data.get("type") != "Catalog":
+                continue
+            event["title"] = str(catalog_data.get("title") or event["title"])
+            event["summary"] = str(catalog_data.get("description") or "")
+            supplemental_events.append(event)
+        return merge_planet_disaster_events(root_events, supplemental_events)
+    except requests.RequestException:
+        # Keep the STAC root usable if the browser directory is temporarily unavailable.
+        return root_events
 
 
 def merge_stac_metadata_context(document: dict, inherited_context: dict | None = None) -> dict:
