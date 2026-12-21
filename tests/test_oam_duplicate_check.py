@@ -54,6 +54,9 @@ def load_duplicate_checker(fake_requests, overlap=0.0):
         "HOTOSM_STAC_ITEMS_API": (
             "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
         ),
+        "OAM_UPLOAD_LOOKUP_API": (
+            "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
+        ),
         "urljoin": urljoin,
         "urlsplit": urlsplit,
         "parse_bbox_2d": lambda bbox: bbox[:4] if bbox and len(bbox) >= 4 else None,
@@ -102,6 +105,21 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertIn("/30360d39-850c-46df-8ef0-fe3fcf47ccca", result["link"])
         self.assertEqual(requests.lookup_calls[0][1]["params"], {"external_id": "scene-12"})
         self.assertEqual(len(requests.lookup_calls), 1)
+
+    def test_malformed_successful_lookup_is_a_check_failure(self):
+        requests = FakeRequests(
+            [],
+            lookup_response=FakeResponse({
+                "external_id": "different-source",
+                "item_id": "oam-upload-uuid",
+                "status": "Succeeded",
+            }),
+        )
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertFalse(result["exists"])
+        self.assertIn("invalid published-upload response", result["status_str"])
+        self.assertEqual(len(requests.calls), 0)
 
     def test_stac_oam_external_id_matches_source_id(self):
         requests = FakeRequests([
