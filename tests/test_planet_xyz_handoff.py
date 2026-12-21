@@ -154,7 +154,7 @@ class PlanetXYZHandoffTests(unittest.TestCase):
         )
         self.assertIn('find_hot_collection_item_ids("planet-opendata", items)', source)
         self.assertIn('No built-in XYZ/TMS URL was generated.', source)
-        self.assertIn('build_hot_mosaic_tile_urls("planet-opendata", items)', source)
+        self.assertIn('build_hot_mosaic_tile_urls("planet-opendata", items, tile_host="tiles.imagery.hotosm.org")', source)
         self.assertIn("Planet Disaster Data is licensed under CC-BY-NC-4.0", source)
         self.assertIn("if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):", source)
         self.assertIn("HOT's published URL-length limit has not been confirmed.", source)
