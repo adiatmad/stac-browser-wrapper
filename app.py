@@ -760,6 +760,7 @@ except ImportError:
 # ---------- Constants ----------
 OAM_DEFAULT_LICENSE = ""
 HOTOSM_STAC_ITEMS_API = "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
+OAM_UPLOADER_LOOKUP_API = "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
 
 DEFAULT_SAMPLE_URL = (
     "https://browser.moregeo.it/external/vantor-opendata.s3.amazonaws.com/"
@@ -970,11 +971,73 @@ def _fetch_oam_duplicate_features(
     return features, page_limit, False
 
 
+def _lookup_oam_upload(external_id: str, headers: dict) -> dict | None:
+    """Resolve an OAM uploader idempotency key before searching the catalogue.
+
+    The public lookup returns published uploads. It deliberately hides
+    non-succeeded uploads from callers who do not own them, using the same 404
+    as an unknown external_id. Callers must therefore treat 404 as ambiguous.
+    """
+    response = requests.get(
+        OAM_UPLOADER_LOOKUP_API,
+        params={"external_id": external_id},
+        headers=headers,
+        timeout=10,
+        allow_redirects=False,
+    )
+    if response.status_code == 404:
+        return None
+    if response.status_code != 200:
+        raise ValueError(
+            f"OAM uploader lookup returned HTTP {response.status_code}."
+        )
+
+    payload = response.json()
+    if not isinstance(payload, dict) or payload.get("external_id") != external_id:
+        raise ValueError("OAM uploader lookup returned an invalid external_id record.")
+    return payload
+
+
 def check_oam_duplicate(meta: dict) -> dict:
     provider_item_id = str(meta.get("provider_item_id") or "").strip()
     stac_bbox = parse_bbox_2d(meta.get("bbox"))
     stac_geom = meta.get("geometry")
-    headers = {"User-Agent": "STAC-to-OAM-Tool/8.1"}
+    headers = {"User-Agent": "STAC-to-OAM-Tool/8.2"}
+
+    # The uploader API owns the external_id idempotency key. A successful
+    # lookup is authoritative and does not depend on the imagery footprint.
+    lookup_state = "not_checked"
+    lookup_error = None
+    if provider_item_id:
+        try:
+            upload = _lookup_oam_upload(provider_item_id, headers)
+            lookup_state = "not_found" if upload is None else "found"
+            if upload is not None:
+                upload_status = str(upload.get("status") or "Unknown")
+                item_id = str(upload.get("item_id") or "")
+                if upload_status == "Succeeded" and item_id:
+                    return {
+                        "exists": True,
+                        "oam_id": item_id,
+                        "status_str": "Already exists (Exact external_id match)",
+                        "link": generate_oam_map_link(item_id),
+                        "error": None,
+                        "pages_checked": 0,
+                    }
+                return {
+                    "exists": True,
+                    "oam_id": None,
+                    "status_str": (
+                        f"Already used by an OAM upload (status {upload_status}); "
+                        "do not submit this external_id again"
+                    ),
+                    "link": "",
+                    "error": None,
+                    "pages_checked": 0,
+                }
+        except Exception as e:
+            lookup_state = "error"
+            lookup_error = str(e)
 
     if not stac_bbox:
         return {
@@ -994,14 +1057,25 @@ def check_oam_duplicate(meta: dict) -> dict:
         )
         for item in features:
             stac_id = str(item.get("id") or "")
+            properties = item.get("properties") or {}
+            oam_external_id = str(properties.get("oam:external_id") or "")
 
-            # STAC IDs are identifiers, not title fragments. Exact equality
-            # avoids matching unrelated items whose titles merely contain an ID.
+            # Current OAM stores the source identifier in its extension. Older
+            # items may still use that identifier as the STAC Item ID.
+            if provider_item_id and oam_external_id == provider_item_id:
+                return {
+                    "exists": True,
+                    "oam_id": stac_id,
+                    "status_str": "Already exists (Exact external_id match)",
+                    "link": generate_oam_map_link(stac_id),
+                    "error": None,
+                    "pages_checked": pages_checked,
+                }
             if provider_item_id and stac_id == provider_item_id:
                 return {
                     "exists": True,
                     "oam_id": stac_id,
-                    "status_str": "Already exists (Exact ID match)",
+                    "status_str": "Already exists (Exact Item ID match)",
                     "link": generate_oam_map_link(stac_id),
                     "error": None,
                     "pages_checked": pages_checked,
@@ -1030,6 +1104,32 @@ def check_oam_duplicate(meta: dict) -> dict:
                 ),
                 "link": "",
                 "error": None,
+                "pages_checked": pages_checked,
+            }
+
+        if lookup_state == "not_found":
+            return {
+                "exists": False,
+                "oam_id": None,
+                "status_str": (
+                    "Inconclusive: no published match found. OAM hides active "
+                    "uploads from non-owners, so an unpublished upload may still "
+                    "reserve this external_id"
+                ),
+                "link": "",
+                "error": None,
+                "pages_checked": pages_checked,
+            }
+        if lookup_state == "error":
+            return {
+                "exists": False,
+                "oam_id": None,
+                "status_str": (
+                    "Inconclusive: uploader lookup failed and no catalogue match "
+                    f"was found ({lookup_error})"
+                ),
+                "link": "",
+                "error": lookup_error,
                 "pages_checked": pages_checked,
             }
 
