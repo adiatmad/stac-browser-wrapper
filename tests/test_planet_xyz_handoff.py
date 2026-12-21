@@ -96,6 +96,18 @@ class PlanetXYZHandoffTests(unittest.TestCase):
             is_planet("http://data.source.coop/planet/disasterdata/event/items/scene-1.json")
         )
 
+
+    def test_ui_routes_planet_scenes_and_displays_license_and_url_warning(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertIn(
+            'is_planet = all(is_planet_disaster_catalog_url(item.get("item_url", "")) for item in items)',
+            source,
+        )
+        self.assertIn('build_hot_mosaic_tile_urls("planet-opendata", items)', source)
+        self.assertIn("Planet Disaster Data is licensed under CC-BY-NC-4.0", source)
+        self.assertIn("if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):", source)
+        self.assertIn("HOT's published URL-length limit has not been confirmed.", source)
+
     def test_long_url_threshold_is_advisory_and_inclusive(self):
         is_long = self.helpers["is_long_tile_url"]
         self.assertFalse(is_long("x" * 6999))
