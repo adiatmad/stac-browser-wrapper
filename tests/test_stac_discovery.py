@@ -391,6 +391,10 @@ class STACDiscoveryTests(unittest.TestCase):
             "https://data.source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29/catalog.json",
         )
         self.assertEqual(
+            normalize("https://source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json"),
+            "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+        )
+        self.assertEqual(
             normalize("https://source.coop/planet/disasterdata/"),
             "https://data.source.coop/planet/disasterdata/catalog.json",
         )
