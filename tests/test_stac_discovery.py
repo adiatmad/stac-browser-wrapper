@@ -34,6 +34,8 @@ def load_helpers():
         "normalize_planet_disaster_browser_url",
         "build_editor_tile_urls",
         "parse_planet_disaster_events",
+        "parse_planet_disaster_directory_events",
+        "merge_planet_disaster_events",
         "merge_stac_metadata_context",
         "generate_tiff_url_from_stac",
         "crawl_stac",
@@ -320,6 +322,53 @@ class STACDiscoveryTests(unittest.TestCase):
             "https://data.source.coop/planet/disasterdata/nepal-flood/catalog.json",
         ])
         self.assertEqual(events[0]["title"], "Bhutan GLOF")
+
+    def test_planet_directory_parser_accepts_only_direct_sourcecoop_event_folders(self):
+        parse_directory = self.helpers["parse_planet_disaster_directory_events"]
+        directory_url = "https://source.coop/planet/disasterdata/"
+        html = """
+            <a href="https://source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15">Tanzania</a>
+            <a href="/planet/disasterdata/paraguay-floods-2026-12-11/">Paraguay</a>
+            <a href="/planet/disasterdata/.portolan">Internal metadata</a>
+            <a href="https://evil.example/planet/disasterdata/fake-event">External</a>
+            <a href="/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json">Nested file</a>
+        """
+        events = parse_directory(directory_url, html)
+        self.assertEqual([event["url"] for event in events], [
+            "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+            "https://data.source.coop/planet/disasterdata/paraguay-floods-2026-12-11/catalog.json",
+        ])
+        self.assertEqual(
+            parse_directory("https://evil.example/planet/disasterdata/", html),
+            [],
+        )
+
+    def test_planet_event_merge_adds_missing_events_without_duplicates(self):
+        merge = self.helpers["merge_planet_disaster_events"]
+        root_events = [{
+            "title": "Maldives Cyclone",
+            "summary": "",
+            "url": "https://data.source.coop/planet/disasterdata/maldives-cyclone-kaani-2026-12-11/catalog.json",
+        }]
+        supplemental = [
+            {
+                "title": "Paraguay Floods",
+                "summary": "",
+                "url": "https://data.source.coop/planet/disasterdata/paraguay-floods-2026-12-11/catalog.json",
+            },
+            {
+                "title": "Tanzania Floods",
+                "summary": "",
+                "url": "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+            },
+            root_events[0],
+        ]
+        merged = merge(root_events, supplemental)
+        self.assertEqual([event["title"] for event in merged], [
+            "Tanzania Floods",
+            "Paraguay Floods",
+            "Maldives Cyclone",
+        ])
 
     def test_metadata_context_inherits_planet_license_provider_and_phase(self):
         merge = self.helpers["merge_stac_metadata_context"]
