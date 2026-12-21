@@ -2739,7 +2739,7 @@ elif active_workflow == "Discover & map":
             ])
 
             with tab_tm:
-                st.info("Use the verified HOT tile endpoints for Vantor and Planet Disaster Data, or provide an existing public XYZ/TMS tile URL for another imagery source.")
+                st.info("Use HOT tile endpoints for Vantor and Planet Disaster Data, or provide an existing public XYZ/TMS tile URL for another imagery source.")
 
                 mosaic_tab_pre, mosaic_tab_post, mosaic_tab_all = st.tabs([
                     f"PRE-Event Baseline ({len(pre_items)} scenes)",
