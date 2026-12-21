@@ -34,6 +34,9 @@ def load_helpers():
         "normalize_planet_disaster_browser_url",
         "build_editor_tile_urls",
         "parse_planet_disaster_events",
+        "load_planet_disaster_events",
+        "parse_planet_disaster_directory_events",
+        "merge_planet_disaster_events",
         "merge_stac_metadata_context",
         "generate_tiff_url_from_stac",
         "crawl_stac",
@@ -66,7 +69,10 @@ def load_helpers():
         "requests": requests,
         "time": time,
         "process_item_data": lambda *_: None,
-        "st": type("FakeStreamlit", (), {"warning": staticmethod(lambda *_: None)}),
+        "st": type("FakeStreamlit", (), {
+            "warning": staticmethod(lambda *_: None),
+            "cache_data": staticmethod(lambda **_kwargs: lambda function: function),
+        }),
     }
     exec(compile(ast.Module(body=body, type_ignores=[]), "app.py", "exec"), namespace)
     return namespace
@@ -321,6 +327,91 @@ class STACDiscoveryTests(unittest.TestCase):
         ])
         self.assertEqual(events[0]["title"], "Bhutan GLOF")
 
+    def test_planet_directory_parser_accepts_only_direct_sourcecoop_event_folders(self):
+        parse_directory = self.helpers["parse_planet_disaster_directory_events"]
+        directory_url = "https://source.coop/planet/disasterdata/"
+        html = """
+            <a href="https://source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15">Tanzania</a>
+            <a href="/planet/disasterdata/paraguay-floods-2026-12-11/">Paraguay</a>
+            <a href="/planet/disasterdata/.portolan">Internal metadata</a>
+            <a href="https://evil.example/planet/disasterdata/fake-event">External</a>
+            <a href="/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json">Nested file</a>
+        """
+        events = parse_directory(directory_url, html)
+        self.assertEqual([event["url"] for event in events], [
+            "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+            "https://data.source.coop/planet/disasterdata/paraguay-floods-2026-12-11/catalog.json",
+        ])
+        self.assertEqual(
+            parse_directory("https://evil.example/planet/disasterdata/", html),
+            [],
+        )
+
+    def test_planet_event_loader_supplements_root_and_validates_catalogs(self):
+        helpers = self.helpers
+        root_url = "https://data.source.coop/planet/disasterdata/catalog.json"
+        tanzania_url = "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json"
+        invalid_url = "https://data.source.coop/planet/disasterdata/not-a-catalog/catalog.json"
+        root_data = {
+            "links": [{
+                "rel": "child",
+                "title": "Maldives Cyclone",
+                "href": "maldives-cyclone/catalog.json",
+            }]
+        }
+        html = """
+            <a href="/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15">Tanzania</a>
+            <a href="/planet/disasterdata/not-a-catalog">Not a catalog</a>
+        """
+        helpers["fetch_json"] = lambda url, **_kwargs: (
+            root_data if url == root_url else
+            {"type": "Catalog", "title": "Planet Crisis Response — Floods, Dar es Salaam, Tanzania (December 2026)",
+             "description": "Tanzania event summary"} if url == tanzania_url else
+            {"type": "FeatureCollection"}
+        )
+
+        class DirectoryResponse:
+            text = html
+
+            def raise_for_status(self):
+                return None
+
+        with patch.object(helpers["requests"], "get", return_value=DirectoryResponse()):
+            events = helpers["load_planet_disaster_events"](root_url)
+
+        self.assertEqual(len(events), 2)
+        self.assertEqual(events[0]["url"], tanzania_url)
+        self.assertIn("Dar es Salaam, Tanzania", events[0]["title"])
+        self.assertEqual(events[0]["summary"], "Tanzania event summary")
+        self.assertNotIn(invalid_url, [event["url"] for event in events])
+
+    def test_planet_event_merge_adds_missing_events_without_duplicates(self):
+        merge = self.helpers["merge_planet_disaster_events"]
+        root_events = [{
+            "title": "Maldives Cyclone",
+            "summary": "",
+            "url": "https://data.source.coop/planet/disasterdata/maldives-cyclone-kaani-2026-12-11/catalog.json",
+        }]
+        supplemental = [
+            {
+                "title": "Paraguay Floods",
+                "summary": "",
+                "url": "https://data.source.coop/planet/disasterdata/paraguay-floods-2026-12-11/catalog.json",
+            },
+            {
+                "title": "Tanzania Floods",
+                "summary": "",
+                "url": "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+            },
+            root_events[0],
+        ]
+        merged = merge(root_events, supplemental)
+        self.assertEqual([event["title"] for event in merged], [
+            "Tanzania Floods",
+            "Paraguay Floods",
+            "Maldives Cyclone",
+        ])
+
     def test_metadata_context_inherits_planet_license_provider_and_phase(self):
         merge = self.helpers["merge_stac_metadata_context"]
         root = merge({"license": "CC-BY-NC-4.0", "providers": [{"name": "Planet Labs PBC"}]})
@@ -389,6 +480,10 @@ class STACDiscoveryTests(unittest.TestCase):
         self.assertEqual(
             normalize("https://source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29"),
             "https://data.source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29/catalog.json",
+        )
+        self.assertEqual(
+            normalize("https://source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json"),
+            "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
         )
         self.assertEqual(
             normalize("https://source.coop/planet/disasterdata/"),
