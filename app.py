@@ -1694,7 +1694,7 @@ def load_planet_disaster_events(root_url: str) -> list[dict]:
         for event in directory_events:
             if event["url"] in existing_urls:
                 continue
-            catalog_data = fetch_json(event["url"])
+            catalog_data = fetch_json(event["url"], max_attempts=1, timeout=(5, 10))
             if not isinstance(catalog_data, dict) or catalog_data.get("type") != "Catalog":
                 continue
             event["title"] = str(catalog_data.get("title") or event["title"])
