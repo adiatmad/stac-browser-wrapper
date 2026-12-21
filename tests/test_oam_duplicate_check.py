@@ -162,7 +162,7 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         result = load_duplicate_checker(requests)(self.meta())
 
         self.assertFalse(result["exists"])
-        self.assertIn("Not found", result["status_str"])
+        self.assertTrue(result["status_str"].startswith("Inconclusive"))
 
     def test_follows_next_page_and_finds_exact_id_beyond_first_page(self):
         requests = FakeRequests([
