@@ -2792,10 +2792,19 @@ elif active_workflow == "Discover & map":
 
                     longest_url = max(len(tm_url), len(josm_url))
                     if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):
+                        if custom_template.strip():
+                            long_url_hint = (
+                                "Use a shorter tile URL template if your editor or server rejects it. "
+                                "This is a precaution; your tile server's URL-length limit has not been confirmed."
+                            )
+                        else:
+                            long_url_hint = (
+                                "Reduce the scene selection or use the PRE/POST tabs to create shorter layers. "
+                                "This is a precaution; HOT's published URL-length limit has not been confirmed."
+                            )
                         st.warning(
-                            f"This tile URL is long ({longest_url:,} characters). Some clients or servers may reject long URLs. "
-                            "Reduce the scene selection or use the PRE/POST tabs to create shorter layers. "
-                            "This is a precaution; HOT's published URL-length limit has not been confirmed."
+                            f"This tile URL is long ({longest_url:,} characters). "
+                            f"Some clients or servers may reject long URLs. {long_url_hint}"
                         )
 
                     st.markdown("**1. For Tasking Manager & iD Editor:**")
@@ -2811,7 +2820,7 @@ elif active_workflow == "Discover & map":
                         with st.expander("Advanced: View the exact image IDs in this layer"):
                             st.markdown("The images will render in this exact order (top ID renders in front).")
                             for idx, img_id in enumerate(ids, 1):
-                                st.markdown(f"{idx}. {img_id}")
+                                st.markdown(f"`{idx}. {img_id}`")
 
                 with mosaic_tab_pre:
                     render_instant_tms_workflow(pre_items, "PRE")

@@ -1,6 +1,6 @@
 # Feature Specification: Planet Disaster Data XYZ/TMS Handoff
 
-**Status:** Implemented on feature branch; CI verification pending.
+**Status:** Implemented in PR #45; rendering in an editor not yet verified.
 
 ## User outcome
 
@@ -49,6 +49,6 @@ Sources:
 
 ## Verification
 
-- Automated CI: pending.
+- Automated CI: see the checks on PR #45.
 - HOT STAC and TileJSON requests: performed for a live Planet sample item.
 - Actual tile pixels and editor rendering: not independently verified.
