@@ -1,6 +1,6 @@
 # Feature Specification: Planet Disaster Data XYZ/TMS Handoff
 
-**Status:** Corrective validation added in PR #45; live editor rendering remains unverified.
+**Status:** Corrective validation prepared in a follow-up PR; live editor rendering remains unverified.
 
 ## User outcome
 
@@ -55,7 +55,7 @@ Sources:
 
 ## Verification
 
-- Automated CI: see the checks on PR #45.
+- Automated CI: see the checks on the follow-up fix PR.
 - HOT STAC search: performed for the six user-reported IDs (zero matches) and one known indexed sample (one match).
 - HOT TileJSON: a known indexed sample resolves its `visual` asset; the collection TileJSON endpoint alone does not validate the selected IDs.
 - Actual tile pixels and editor rendering: not independently verified.

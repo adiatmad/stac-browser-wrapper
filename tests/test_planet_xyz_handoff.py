@@ -15,6 +15,7 @@ def load_app_helpers():
         "build_hot_mosaic_tile_urls",
         "is_long_tile_url",
         "is_planet_disaster_catalog_url",
+        "find_hot_collection_item_ids",
     }
     nodes = [
         node for node in tree.body
