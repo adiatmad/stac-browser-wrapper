@@ -858,7 +858,7 @@ def build_oam_phase_title(
     resolved_phase = url_phase if url_phase in {"PRE", "POST"} else str(phase or "").strip().upper()
     if resolved_phase not in {"PRE", "POST"}:
         return title
-    clean_title = re.sub(r"^\\[(?:PRE|POST)\\]\\s*", "", str(title), flags=re.IGNORECASE)
+    clean_title = re.sub(r"^\[(?:PRE|POST)\]\s*", "", str(title), flags=re.IGNORECASE)
     return f"[{resolved_phase}] {clean_title}"
 
 
