@@ -201,6 +201,19 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertIn("30360d39-850c-46df-8ef0-fe3fcf47ccca", result["link"])
         self.assertEqual(len(requests.calls), 1)
 
+    def test_active_uploader_record_is_reported_as_reserved(self):
+        requests = FakeRequests([], lookup_response=FakeResponse({
+            "upload_id": "upload-in-progress",
+            "item_id": None,
+            "external_id": "scene-12",
+            "status": "Processing",
+        }))
+        result = load_duplicate_checker(requests)(self.meta())
+
+        self.assertTrue(result["exists"])
+        self.assertIn("Already exists (OAM upload reserved", result["status_str"])
+        self.assertEqual(len(requests.calls), 1)
+
     def test_stac_external_id_property_matches_exactly(self):
         requests = FakeRequests([page([
             {"id": "oam-upload-id", "properties": {"oam:external_id": "scene-12"}}
