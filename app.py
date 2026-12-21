@@ -1569,7 +1569,8 @@ def is_planet_disaster_catalog_url(url: str) -> bool:
 
 
 def build_hot_mosaic_tile_urls(
-    collection_id: str, items: list[dict], *, nodata: str | None = None
+    collection_id: str, items: list[dict], *, nodata: str | None = None,
+    tile_host: str = "api.imagery.hotosm.org",
 ) -> tuple[str, str]:
     """Build HOT TiTiler mosaic URLs for selected STAC items."""
     if not re.fullmatch(r"[a-z0-9-]+", str(collection_id or "")):
@@ -1588,7 +1589,9 @@ def build_hot_mosaic_tile_urls(
     if nodata is not None:
         query += f"&nodata={quote(str(nodata), safe='')}"
 
-    base = f"https://tiles.imagery.hotosm.org/raster/collections/{collection_id}/tiles/WebMercatorQuad"
+    if tile_host not in {"api.imagery.hotosm.org", "tiles.imagery.hotosm.org"}:
+        raise ValueError("A supported HOT imagery tile hostname is required.")
+    base = f"https://{tile_host}/raster/collections/{collection_id}/tiles/WebMercatorQuad"
     return (
         f"{base}/{{z}}/{{x}}/{{y}}?{query}",
         f"tms:{base}/{{zoom}}/{{x}}/{{y}}?{query}",
@@ -2840,7 +2843,7 @@ elif active_workflow == "Discover & map":
                                     "a STAC or COG URL is not itself an XYZ/TMS service."
                                 )
                                 return
-                            tm_url, josm_url = build_hot_mosaic_tile_urls("planet-opendata", items)
+                            tm_url, josm_url = build_hot_mosaic_tile_urls("planet-opendata", items, tile_host="tiles.imagery.hotosm.org")
                         except (ValueError, requests.RequestException) as exc:
                             st.error(f"Could not verify Planet scenes against HOT STAC: {exc}")
                             return

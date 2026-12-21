@@ -26,7 +26,7 @@ Sources:
 
 - Identify Planet selections from their source STAC item URLs, not provider display names.
 - Query HOT STAC search before building a Planet mosaic; build URLs only when every selected ID is indexed in `planet-opendata`.
-- Use the documented `tiles.imagery.hotosm.org` hostname for generated tile templates.
+- Use the documented `tiles.imagery.hotosm.org` hostname for Planet tile templates; preserve Vantor's existing API hostname.
 - If one or more selected IDs are absent, show the missing IDs and do not generate a misleading URL.
 - Preserve Vantor's existing collection, URL structure, and `nodata=0` behavior.
 - Show Planet's CC-BY-NC-4.0 license and OpenStreetMap waiver notice next to its handoff.
@@ -36,7 +36,7 @@ Sources:
 
 1. Planet selections are checked against HOT STAC `/search`; a built-in mosaic URL is shown only when every selected ID is present in `planet-opendata`.
 2. Missing Planet IDs are reported explicitly and no built-in URL is generated for an incomplete selection.
-3. Generated tile templates use HOT's documented `tiles.imagery.hotosm.org` hostname.
+3. Planet tile templates use HOT's documented `tiles.imagery.hotosm.org` hostname; Vantor retains its existing `api.imagery.hotosm.org` hostname.
 4. Planet URLs include `assets=visual` and do not add an unverified `nodata` override.
 5. Tasking Manager/iD URLs use `{z}/{x}/{y}`; JOSM URLs use the `tms:` prefix and `{zoom}/{x}/{y}`.
 6. Planet detection uses `item_url` and does not depend on provider label text.

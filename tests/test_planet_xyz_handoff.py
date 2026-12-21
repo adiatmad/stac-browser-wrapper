@@ -46,7 +46,7 @@ class PlanetXYZHandoffTests(unittest.TestCase):
             {"provider_item_id": "20261214_054030_10_300b"},
         ]
         tm_url, josm_url = self.helpers["build_hot_mosaic_tile_urls"](
-            "planet-opendata", items
+            "planet-opendata", items, tile_host="tiles.imagery.hotosm.org"
         )
 
         self.assertEqual(
@@ -67,7 +67,7 @@ class PlanetXYZHandoffTests(unittest.TestCase):
             "vantor-opendata", items, nodata="0"
         )
 
-        self.assertIn("/vantor-opendata/tiles/WebMercatorQuad/{z}/{x}/{y}?", tm_url)
+        self.assertIn("https://api.imagery.hotosm.org/raster/collections/vantor-opendata/tiles/WebMercatorQuad/{z}/{x}/{y}?", tm_url)
         self.assertTrue(tm_url.endswith("ids=B110001101732410&assets=visual&nodata=0"))
         self.assertTrue(josm_url.endswith("ids=B110001101732410&assets=visual&nodata=0"))
 
