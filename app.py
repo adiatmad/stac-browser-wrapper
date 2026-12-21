@@ -1588,11 +1588,54 @@ def build_hot_mosaic_tile_urls(
     if nodata is not None:
         query += f"&nodata={quote(str(nodata), safe='')}"
 
-    base = f"https://api.imagery.hotosm.org/raster/collections/{collection_id}/tiles/WebMercatorQuad"
+    base = f"https://tiles.imagery.hotosm.org/raster/collections/{collection_id}/tiles/WebMercatorQuad"
     return (
         f"{base}/{{z}}/{{x}}/{{y}}?{query}",
         f"tms:{base}/{{zoom}}/{{x}}/{{y}}?{query}",
     )
+
+
+def find_hot_collection_item_ids(
+    collection_id: str, items: list[dict], *, timeout: int = 20, batch_size: int = 40
+) -> set[str]:
+    """Return selected IDs actually indexed in HOT STAC for this collection.
+
+    HOT TiTiler's collection and item routes read from HOT's PgSTAC catalogue;
+    a matching Source Cooperative item ID alone is not sufficient.
+    """
+    if not re.fullmatch(r"[a-z0-9-]+", str(collection_id or "")):
+        raise ValueError("A valid HOT STAC collection ID is required.")
+    ids = list(dict.fromkeys(
+        str(item.get("provider_item_id") or "").strip()
+        for item in items
+        if str(item.get("provider_item_id") or "").strip()
+    ))
+    if not ids:
+        raise ValueError("Could not extract STAC Item IDs for these scenes.")
+    if batch_size < 1:
+        raise ValueError("The HOT STAC search batch size must be positive.")
+
+    found: set[str] = set()
+    for start in range(0, len(ids), batch_size):
+        batch = ids[start:start + batch_size]
+        response = requests.get(
+            "https://api.imagery.hotosm.org/stac/search",
+            params={
+                "collections": collection_id,
+                "ids": ",".join(batch),
+                "limit": len(batch),
+            },
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        features = payload.get("features", []) if isinstance(payload, dict) else []
+        found.update(
+            str(feature.get("id"))
+            for feature in features
+            if isinstance(feature, dict) and feature.get("id")
+        )
+    return found
 
 
 def is_long_tile_url(url: str, threshold: int = TILE_URL_WARNING_THRESHOLD) -> bool:
@@ -2762,6 +2805,9 @@ elif active_workflow == "Discover & map":
                     is_planet = all(is_planet_disaster_catalog_url(item.get("item_url", "")) for item in items)
                     is_vantor = providers == {"vantor"}
 
+                    if is_planet:
+                        st.info("Planet Disaster Data is licensed under CC-BY-NC-4.0 (non-commercial). Review the [Planet OpenStreetMap waiver](https://source.coop/planet/disasterdata#openstreetmap-waiver) and the source terms before use.")
+
                     if custom_template.strip():
                         try:
                             tm_url, josm_url = build_editor_tile_urls(custom_template)
@@ -2771,11 +2817,34 @@ elif active_workflow == "Discover & map":
                         st.caption("Using your custom tile service. The URL is passed through; selected STAC Item IDs are not added automatically.")
                     elif is_planet:
                         try:
+                            requested_ids = {
+                                str(item.get("provider_item_id") or "").strip()
+                                for item in items
+                                if str(item.get("provider_item_id") or "").strip()
+                            }
+                            available_ids = find_hot_collection_item_ids("planet-opendata", items)
+                            missing_ids = sorted(requested_ids - available_ids)
+                            if missing_ids:
+                                st.error(
+                                    f"HOT's planet-opendata collection does not contain "
+                                    f"{len(missing_ids)} of {len(requested_ids)} selected scenes. "
+                                    "No built-in XYZ/TMS URL was generated."
+                                )
+                                with st.expander("View Planet scenes not indexed by HOT"):
+                                    for missing_id in missing_ids:
+                                        st.code(missing_id, language="text")
+                                st.info(
+                                    "HOT's collection tile service can render only scenes indexed in its STAC catalogue. "
+                                    "These Source Cooperative scenes are not available there yet. "
+                                    "Use a custom URL only if you already have a tile service for these COGs; "
+                                    "a STAC or COG URL is not itself an XYZ/TMS service."
+                                )
+                                return
                             tm_url, josm_url = build_hot_mosaic_tile_urls("planet-opendata", items)
-                        except ValueError as exc:
-                            st.warning(str(exc))
+                        except (ValueError, requests.RequestException) as exc:
+                            st.error(f"Could not verify Planet scenes against HOT STAC: {exc}")
                             return
-                        st.caption("Using the HOT Planet Open Data collection endpoint for these scenes.")
+                        st.caption("All selected scene IDs were found in HOT's planet-opendata STAC collection.")
                     elif is_vantor:
                         try:
                             tm_url, josm_url = build_hot_mosaic_tile_urls("vantor-opendata", items, nodata="0")
@@ -2787,8 +2856,7 @@ elif active_workflow == "Discover & map":
                         st.info("No verified HOT tile endpoint is known for this source. Paste a compatible public XYZ/TMS URL template above. A public STAC or COG URL cannot be used directly as a tile template.")
                         return
 
-                    if is_planet:
-                        st.info("Planet Disaster Data is licensed under CC-BY-NC-4.0 (non-commercial). Review the [Planet OpenStreetMap waiver](https://source.coop/planet/disasterdata#openstreetmap-waiver) and the source terms before use.")
+
 
                     longest_url = max(len(tm_url), len(josm_url))
                     if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):
