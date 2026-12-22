@@ -1,4 +1,35 @@
-# STAC Browser Wrapper
+# STAC Browser Wrapper (STAC-to-OAM Tool)
+
+**Find satellite images after a disaster and get them ready for [OpenAerialMap](https://openaerialmap.org/), without copying details by hand.**
+
+![Start screen of the tool, where you choose an imagery source](docs/images/stac-to-oam-start-screen.png)
+
+## Why I made this
+
+After a disaster, some satellite companies share images for free. But the images sit in technical catalogs. To share one on OpenAerialMap, you open its page, find the right file, and copy the date, sensor, provider and license by hand. Then you do it again for the next image.
+
+This tool brings those steps together:
+
+1. **Choose a source**, such as a Planet or Vantor disaster event.
+2. **See what is there**: the images, their dates and where they are.
+3. **Check** whether an image may already be on OpenAerialMap.
+4. **Open the OpenAerialMap upload form** with the details already filled in. You review them and submit.
+
+You always make the final decision. The tool never uploads or publishes anything by itself.
+
+## Who it is for
+
+Mappers, disaster response teams and anyone who wants to share open imagery faster. To run it on your own computer, you need Python and two commands. See [Run](#run).
+
+## Built by a non-programmer
+
+I am not a skilled programmer. I knew the problem from my work, and I built this with AI help, mostly the free version of ChatGPT. If you have a small problem that slows you down, start with the tools you already have.
+
+Found a problem or have an idea? [Open an issue](https://github.com/adiatmad/stac-browser-wrapper/issues).
+
+---
+
+# Technical details
 
 A Streamlit application for working with STAC imagery metadata and preparing information for HOT OpenAerialMap (OAM) workflows.
 
