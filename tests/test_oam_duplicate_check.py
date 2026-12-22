@@ -1,6 +1,9 @@
 import ast
+import re
 import unittest
+from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 
@@ -39,10 +42,12 @@ class FakeRequests:
         return response
 
 
-def load_duplicate_checker(fake_requests, overlap=0.0):
+def load_duplicate_checker(fake_requests, overlap=0.0, iou=None):
     wanted = {
         "generate_oam_map_link",
         "_fetch_oam_duplicate_features",
+        "parse_utc_day",
+        "compare_capture_day",
         "check_oam_duplicate",
     }
     nodes = [
@@ -50,6 +55,11 @@ def load_duplicate_checker(fake_requests, overlap=0.0):
         if isinstance(node, ast.FunctionDef) and node.name in wanted
     ]
     namespace = {
+        "Any": Any,
+        "date": date,
+        "datetime": datetime,
+        "timezone": timezone,
+        "re": re,
         "requests": fake_requests,
         "HOTOSM_STAC_ITEMS_API": (
             "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
@@ -60,7 +70,7 @@ def load_duplicate_checker(fake_requests, overlap=0.0):
         "urljoin": urljoin,
         "urlsplit": urlsplit,
         "parse_bbox_2d": lambda bbox: bbox[:4] if bbox and len(bbox) >= 4 else None,
-        "calculate_exact_iou": lambda _geometry, bbox: overlap if bbox == [9, 9, 9, 9] else 0.0,
+        "calculate_exact_iou": iou or (lambda _geometry, bbox: overlap if bbox == [9, 9, 9, 9] else 0.0),
     }
     exec(
         compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"),
@@ -187,6 +197,74 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertTrue(result["exists"])
         self.assertEqual(result["oam_id"], "spatial-match")
         self.assertIn("Spatial Overlap 80%", result["status_str"])
+
+    def overlap_result(self, scene_datetime, *properties):
+        items = [
+            {"id": f"oam-{index}", "bbox": [9, 9, 9, 9], "properties": value}
+            for index, value in enumerate(properties)
+        ]
+        meta = {**self.meta(), "raw_datetime": scene_datetime}
+        return load_duplicate_checker(FakeRequests([page(items)]), overlap=0.8)(meta)
+
+    def test_same_area_on_another_date_is_a_note_not_a_duplicate(self):
+        result = self.overlap_result(
+            "2026-08-30T04:37:51Z", {"datetime": "2023-01-01T00:00:00Z"}
+        )
+
+        self.assertFalse(result["exists"])
+        self.assertTrue(result["status_str"].startswith("Not found"))
+        self.assertEqual(result["note"], "Same area, different date (2023-01-01)")
+        self.assertEqual(result["link"], "")
+        self.assertIn("/oam-0", result["related_link"])
+
+    def test_same_area_on_the_same_day_is_a_duplicate(self):
+        result = self.overlap_result(
+            "2026-08-30T04:37:51.1234567Z", {"datetime": "2026-08-30T00:00:00Z"}
+        )
+
+        self.assertTrue(result["exists"])
+        self.assertIn("same date", result["status_str"])
+
+    def test_capture_day_is_compared_in_utc(self):
+        result = self.overlap_result(
+            "2026-08-31T02:00:00+07:00", {"datetime": "2026-08-30T19:00:00Z"}
+        )
+        self.assertTrue(result["exists"])
+
+    def test_different_date_does_not_hide_a_later_real_duplicate(self):
+        result = self.overlap_result(
+            "2026-08-30T04:37:51Z",
+            {"datetime": "2023-01-01T00:00:00Z"},
+            {"datetime": "2026-08-30T00:00:00Z"},
+        )
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["oam_id"], "oam-1")
+
+    def test_date_range_is_used_when_datetime_is_null(self):
+        dates = {
+            "datetime": None,
+            "start_datetime": "2026-08-01T00:00:00Z",
+            "end_datetime": "2026-08-31T00:00:00Z",
+        }
+        self.assertTrue(self.overlap_result("2026-08-30T04:37:51Z", dates)["exists"])
+        outside = self.overlap_result("2026-09-30T04:37:51Z", dates)
+        self.assertFalse(outside["exists"])
+        self.assertIn("2026-08-01 to 2026-08-31", outside["note"])
+
+    def test_unknown_date_still_warns(self):
+        result = self.overlap_result("", {"datetime": "2023-01-01T00:00:00Z"})
+        self.assertTrue(result["exists"])
+        self.assertIn("check manually", result["status_str"])
+
+    def test_missing_footprint_uses_the_scene_bounding_box(self):
+        seen = []
+        requests = FakeRequests([page([{"id": "corner", "bbox": [100.9, -4.1, 102, -3]}])])
+        checker = load_duplicate_checker(
+            requests, iou=lambda geometry, _bbox: seen.append(geometry) or 0.0
+        )
+        self.assertFalse(checker(self.meta())["exists"])
+        ring = seen[0]["coordinates"][0]
+        self.assertEqual([ring[0], ring[2]], [[100.0, -5.0], [101.0, -4.0]])
 
     def test_page_cap_is_inconclusive_not_ready_for_submission(self):
         responses = [

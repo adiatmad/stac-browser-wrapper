@@ -37,6 +37,9 @@ Before handing imagery to OAM, the mapper can identify an existing successful up
 6. A completed search with no published match states that unpublished uploads are not visible to public lookup.
 7. Existing pagination, request-host validation, page/item caps, and missing-bbox safeguards remain unchanged.
 8. Regression tests cover uploader lookup success, STAC external-ID fallback, and lookup failure.
+9. A spatial overlap counts as an existing upload only when the capture day (UTC) matches. Imagery of the same area from another day is reported as a note with a link, not as a duplicate.
+10. When either capture date is missing, the overlap still warns and asks for a manual check.
+11. A scene without a footprint geometry is compared using its own bounding box.
 
 ## Non-goals
 

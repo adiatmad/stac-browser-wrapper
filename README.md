@@ -51,7 +51,7 @@ The application includes functionality for:
 - showing thumbnail assets when a STAC Item explicitly advertises one;
 - reading STAC item metadata;
 - extracting imagery title, sensor, provider, dates, license, bounding box, and geometry information;
-- checking OpenAerialMap for possible existing imagery using provider item IDs and spatial overlap;
+- checking OpenAerialMap for possible existing imagery using provider item IDs, spatial overlap, and capture date (the same area on another day is shown as a note, not a duplicate);
 - filtering STAC items spatially;
 - preparing OAM-oriented metadata fields;
 - displaying spatial information with Folium;
