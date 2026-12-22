@@ -2,7 +2,9 @@
 
 **Find satellite images after a disaster and get them ready for [OpenAerialMap](https://openaerialmap.org/), without copying details by hand.**
 
-![Start screen of the tool, where you choose an imagery source](docs/images/stac-to-oam-start-screen.png)
+**[Open the app](https://stac-browser-wrapper.streamlit.app/)** in your browser. There is nothing to install and no account.
+
+![Start screen of the tool, where you choose a disaster](docs/images/stac-to-oam-start-screen.png)
 
 ## Why I made this
 
@@ -10,16 +12,18 @@ After a disaster, some satellite companies share images for free. But the images
 
 This tool brings those steps together:
 
-1. **Choose a source**, such as a Planet or Vantor disaster event.
+1. **Choose a disaster.** Planet and Vantor events are in one list, newest first.
 2. **See what is there**: the images, their dates and where they are.
 3. **Check** whether an image may already be on OpenAerialMap.
 4. **Open the OpenAerialMap upload form** with the details already filled in. You review them and submit.
+
+You can also copy a link that shows the images behind your map in Tasking Manager, iD or JOSM.
 
 You always make the final decision. The tool never uploads or publishes anything by itself.
 
 ## Who it is for
 
-Mappers, disaster response teams and anyone who wants to share open imagery faster. To run it on your own computer, you need Python and two commands. See [Run](#run).
+Mappers, disaster response teams and anyone who wants to share open imagery faster. To run it on your own computer instead, you need Python and two commands. See [Run](#run).
 
 ## Built by a non-programmer
 
@@ -39,7 +43,7 @@ The **Disaster events** tab merges the live Planet and Vantor root catalogs into
 
 Planet Crisis Response imagery is licensed **CC-BY-NC-4.0** (© Planet Labs PBC). Planet's OpenStreetMap waiver covers imagery-derived data and vector contributions to OSM; it does not grant commercial reuse of the original imagery. Vantor Open Data imagery is also licensed **CC-BY-NC-4.0**. Review the source license and metadata in the OAM handoff before submitting.
 
-The workbench uses an explicitly visual TIFF/COG for Planet display/OAM preparation. Analytic and quality-mask assets are not substituted when a visual asset is unavailable. For Tasking Manager/iD Editor and JOSM, the verified HOT Vantor tile endpoint is generated automatically for Vantor scenes. Other providers can use the same handoff workflow by supplying a public HTTPS XYZ/TMS tile URL template (with `{z}` or `{zoom}`, `{x}`, and `{y}` placeholders). The source must already expose a tile service: a STAC catalog URL or COG asset URL alone is not a tile endpoint, and this app does not host or generate tiles.
+The workbench uses an explicitly visual TIFF/COG for Planet display/OAM preparation. Analytic and quality-mask assets are not substituted when a visual asset is unavailable. For Tasking Manager, iD Editor and JOSM, the **Use in mapping tools** tab creates the tile links for Planet and Vantor disaster images, using HOT's tile service. A link can cover all images, or only those from before or after the event. Images from other providers need a public HTTPS XYZ/TMS tile URL template (with `{z}` or `{zoom}`, `{x}`, and `{y}` placeholders). The source must already expose a tile service: a STAC catalog URL or COG asset URL alone is not a tile endpoint, and this app does not host or generate tiles.
 
 ## What it does
 
@@ -54,6 +58,7 @@ The application includes functionality for:
 - checking OpenAerialMap for possible existing imagery using provider item IDs, spatial overlap, and capture date (the same area on another day is shown as a note, not a duplicate);
 - filtering STAC items spatially;
 - preparing OAM-oriented metadata fields;
+- creating tile links for Tasking Manager, iD Editor and JOSM;
 - displaying spatial information with Folium;
 - discovering GeoTIFFs under public S3 Open Data prefixes;
 - preparing OAM v2 remote-source handoffs without downloading the raster into the app;
@@ -61,12 +66,16 @@ The application includes functionality for:
 
 ## Requirements
 
-Python 3 and the packages listed in requirements.txt.
+Python and the packages listed in requirements.txt. The automated tests use Python 3.12.
 
 ## Run
 
     pip install -r requirements.txt
     streamlit run app.py
+
+To run the tests:
+
+    python -m unittest discover -s tests -p "test_*.py"
 
 ## OpenAerialMap compatibility
 
@@ -74,7 +83,7 @@ The OAM handoff follows the current [OAM uploader integration contract](https://
 
 The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
 
-For a remote import, **Open upload form** passes the public HTTPS GeoTIFF URL as source_url and the STAC Item URL as external_url in the URL fragment. The current OAM uploader reads source_url from that fragment and automatically switches to remote-source confirmation mode; the user reviews metadata and confirms manually. See the upstream [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). A local file has no public source_url, so the **Prepare a local file** tool correctly opens the uploader's file-upload path instead.
+For a remote import, **Open upload form** passes the public HTTPS GeoTIFF URL as source_url and the STAC Item URL as external_url in the URL fragment. The current OAM uploader reads source_url from that fragment and automatically switches to remote-source confirmation mode; the user reviews metadata and confirms manually. A local file has no public source_url, so the **Prepare a local file** tool correctly opens the uploader's file-upload path instead.
 
 ## Local geospatial imagery → OAM workflow
 
