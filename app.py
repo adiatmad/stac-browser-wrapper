@@ -1657,8 +1657,9 @@ def build_hot_mosaic_tile_urls(
     )
 
 
+@st.cache_data(show_spinner=False, ttl=600)
 def find_hot_collection_item_ids(
-    collection_id: str, items: list[dict], *, timeout: int = 20, batch_size: int = 40
+    collection_id: str, item_ids: tuple[str, ...], *, timeout: int = 20, batch_size: int = 40
 ) -> set[str]:
     """Return selected IDs actually indexed in HOT STAC for this collection.
 
@@ -1667,13 +1668,7 @@ def find_hot_collection_item_ids(
     """
     if not re.fullmatch(r"[a-z0-9-]+", str(collection_id or "")):
         raise ValueError("A valid HOT STAC collection ID is required.")
-    ids = list(dict.fromkeys(
-        str(item.get("provider_item_id") or "").strip()
-        for item in items
-        if str(item.get("provider_item_id") or "").strip()
-    ))
-    if not ids:
-        raise ValueError("Could not extract STAC Item IDs for these scenes.")
+    ids = list(dict.fromkeys(item_ids))
     if batch_size < 1:
         raise ValueError("The HOT STAC search batch size must be positive.")
 
@@ -3045,35 +3040,26 @@ else:
                             return
                         st.caption("Using your custom tile service. The URL is passed through; selected STAC Item IDs are not added automatically.")
                     elif is_planet:
+                        scene_ids = tuple(item["provider_item_id"] for item in items if item.get("provider_item_id"))
                         try:
-                            requested_ids = {
-                                str(item.get("provider_item_id") or "").strip()
-                                for item in items
-                                if str(item.get("provider_item_id") or "").strip()
-                            }
-                            available_ids = find_hot_collection_item_ids("planet-opendata", items)
-                            missing_ids = sorted(requested_ids - available_ids)
-                            if missing_ids:
-                                st.error(
-                                    f"HOT's planet-opendata collection does not contain "
-                                    f"{len(missing_ids)} of {len(requested_ids)} selected scenes. "
-                                    "No built-in XYZ/TMS URL was generated."
-                                )
-                                with st.expander("View Planet scenes not indexed by HOT"):
-                                    for missing_id in missing_ids:
-                                        st.code(missing_id, language="text")
-                                st.info(
-                                    "HOT's collection tile service can render only scenes indexed in its STAC catalogue. "
-                                    "These Source Cooperative scenes are not available there yet. "
-                                    "Use a custom URL only if you already have a tile service for these COGs; "
-                                    "a STAC or COG URL is not itself an XYZ/TMS service."
-                                )
+                            available_ids = find_hot_collection_item_ids("planet-opendata", scene_ids, timeout=8)
+                        except (ValueError, requests.RequestException):
+                            st.warning("Could not check which of these images HOT's map service has. The links below may show gaps.")
+                        else:
+                            missing_ids = [scene_id for scene_id in scene_ids if scene_id not in available_ids]
+                            items = [item for item in items if item.get("provider_item_id") in available_ids]
+                            if missing_ids and not items:
+                                st.warning("HOT's map service does not have these images yet, so there is no link to copy. If you have your own tile service, paste its link above.")
                                 return
+                            if missing_ids:
+                                st.warning(f"HOT's map service has {len(items)} of these {len(scene_ids)} images. The links below show only those.")
+                                with st.expander(f"Images HOT does not have yet ({len(missing_ids)})"):
+                                    st.code("\n".join(missing_ids), language="text")
+                        try:
                             tm_url, josm_url = build_hot_mosaic_tile_urls("planet-opendata", items, tile_host="tiles.imagery.hotosm.org")
-                        except (ValueError, requests.RequestException) as exc:
-                            st.error(f"Could not verify Planet scenes against HOT STAC: {exc}")
+                        except ValueError as exc:
+                            st.warning(str(exc))
                             return
-                        st.caption("All selected scene IDs were found in HOT's planet-opendata STAC collection.")
                     elif is_vantor:
                         try:
                             tm_url, josm_url = build_hot_mosaic_tile_urls("vantor-opendata", items, nodata="0")
@@ -3084,8 +3070,6 @@ else:
                     else:
                         st.info("No verified HOT tile endpoint is known for this source. Paste a compatible public XYZ/TMS URL template above. A public STAC or COG URL cannot be used directly as a tile template.")
                         return
-
-
 
                     longest_url = max(len(tm_url), len(josm_url))
                     if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):

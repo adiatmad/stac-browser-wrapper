@@ -21,6 +21,8 @@ def load_app_helpers():
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name in wanted
     ]
+    for node in nodes:
+        node.decorator_list = []
     constants = [
         node for node in tree.body
         if isinstance(node, ast.Assign)
@@ -100,7 +102,7 @@ class PlanetXYZHandoffTests(unittest.TestCase):
         namespace["requests"] = type("Requests", (), {"get": staticmethod(fake_get)})
         found = namespace["find_hot_collection_item_ids"](
             "planet-opendata",
-            [{"provider_item_id": "scene-1"}, {"provider_item_id": "scene-2"}, {"provider_item_id": "scene-3"}],
+            ("scene-1", "scene-2", "scene-3"),
         )
         self.assertEqual(found, {"scene-1", "scene-3"})
         self.assertEqual(len(calls), 1)
@@ -126,8 +128,8 @@ class PlanetXYZHandoffTests(unittest.TestCase):
             calls.append(ids)
             return Response(ids)
         self.helpers["requests"] = type("Requests", (), {"get": staticmethod(fake_get)})
-        items = [{"provider_item_id": f"scene-{i}"} for i in range(45)]
-        found = self.helpers["find_hot_collection_item_ids"]("planet-opendata", items)
+        item_ids = tuple(f"scene-{i}" for i in range(45))
+        found = self.helpers["find_hot_collection_item_ids"]("planet-opendata", item_ids)
         self.assertEqual(len(found), 45)
         self.assertEqual([len(batch) for batch in calls], [40, 5])
 
@@ -152,8 +154,8 @@ class PlanetXYZHandoffTests(unittest.TestCase):
             'is_planet = all(is_planet_disaster_catalog_url(item.get("item_url", "")) for item in items)',
             source,
         )
-        self.assertIn('find_hot_collection_item_ids("planet-opendata", items)', source)
-        self.assertIn('No built-in XYZ/TMS URL was generated.', source)
+        self.assertIn('find_hot_collection_item_ids("planet-opendata", scene_ids, timeout=8)', source)
+        self.assertIn("The links below show only those.", source)
         self.assertIn('build_hot_mosaic_tile_urls("planet-opendata", items, tile_host="tiles.imagery.hotosm.org")', source)
         self.assertIn("Planet Disaster Data is licensed under CC-BY-NC-4.0", source)
         self.assertIn("if is_long_tile_url(tm_url) or is_long_tile_url(josm_url):", source)

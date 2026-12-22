@@ -25,17 +25,18 @@ Sources:
 ## Scope
 
 - Identify Planet selections from their source STAC item URLs, not provider display names.
-- Query HOT STAC search before building a Planet mosaic; build URLs only when every selected ID is indexed in `planet-opendata`.
+- Query HOT STAC search before building a Planet mosaic; build URLs from the selected IDs that are indexed in `planet-opendata`.
 - Use the documented `tiles.imagery.hotosm.org` hostname for Planet tile templates; preserve Vantor's existing API hostname.
-- If one or more selected IDs are absent, show the missing IDs and do not generate a misleading URL.
+- If some selected IDs are absent, link the available ones, say how many are missing, and list them. If all are absent, show no URL.
+- If the check itself fails, still show the URL with a warning that it may have gaps.
 - Preserve Vantor's existing collection, URL structure, and `nodata=0` behavior.
 - Show Planet's CC-BY-NC-4.0 license and OpenStreetMap waiver notice next to its handoff.
 - Warn when an XYZ/TMS URL reaches 7,000 characters. This is an advisory threshold, not a confirmed HOT server limit.
 
 ## Acceptance criteria
 
-1. Planet selections are checked against HOT STAC `/search`; a built-in mosaic URL is shown only when every selected ID is present in `planet-opendata`.
-2. Missing Planet IDs are reported explicitly and no built-in URL is generated for an incomplete selection.
+1. Planet selections are checked against HOT STAC `/search`, and the answer is reused for 10 minutes. The URL contains only IDs present in `planet-opendata`.
+2. Missing Planet IDs are counted and listed. No built-in URL is generated when none of the selected images is present.
 3. Planet tile templates use HOT's documented `tiles.imagery.hotosm.org` hostname; Vantor retains its existing `api.imagery.hotosm.org` hostname.
 4. Planet URLs include `assets=visual` and do not add an unverified `nodata` override.
 5. Tasking Manager/iD URLs use `{z}/{x}/{y}`; JOSM URLs use the `tms:` prefix and `{zoom}/{x}/{y}`.
@@ -57,5 +58,7 @@ Sources:
 
 - Automated CI: see the checks on the follow-up fix PR.
 - HOT STAC search: performed for the six user-reported IDs (zero matches) and one known indexed sample (one match).
+- Coverage on 23 December 2026: of 14 Planet events checked, HOT had every image for 11 and some for 3 (Panama 29 of 109, Colombia 71 of 164, Venezuela 17 of 58).
+- HOT tiles: both hostnames returned the same image for a known scene, also when the URL held an ID that HOT does not have. A URL with only a missing ID returned an empty response.
 - HOT TileJSON: a known indexed sample resolves its `visual` asset; the collection TileJSON endpoint alone does not validate the selected IDs.
 - Actual tile pixels and editor rendering: not independently verified.
