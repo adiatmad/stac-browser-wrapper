@@ -35,7 +35,7 @@ A Streamlit application for working with STAC imagery metadata and preparing inf
 
 ## Disaster Data event catalogs (Planet and Vantor)
 
-In **STAC catalog / item**, choose **Browse Planet Disaster Data events** or **Browse Vantor Open Data events**. Each option loads its provider's live root STAC catalog and presents a dropdown of event catalogs advertised by that root. Select one event before discovery; neither global root is crawled as a whole. Selected event discovery is capped at 250 Items.
+The **Disaster events** tab merges the live Planet and Vantor root catalogs into one list, newest first. Choosing an event loads its images, up to 250. Neither global root is crawled as a whole. Other STAC catalogs, public S3 folders, STAC API search and local file preparation are under **More tools**.
 
 Planet Crisis Response imagery is licensed **CC-BY-NC-4.0** (© Planet Labs PBC). Planet's OpenStreetMap waiver covers imagery-derived data and vector contributions to OSM; it does not grant commercial reuse of the original imagery. Vantor Open Data imagery is also licensed **CC-BY-NC-4.0**. Review the source license and metadata in the OAM handoff before submitting.
 
@@ -48,7 +48,7 @@ The application includes functionality for:
 - resolving external STAC Browser URLs to their underlying STAC URLs;
 - discovering public STAC catalogs and APIs from the OpenGeo geospatial-data-catalogs directory;
 - querying STAC APIs through advertised GET Item Search links with optional WGS84 bbox, datetime, collection, and page-limit filters, capped at 1,000 items or 10 pages per search;
-- showing thumbnail assets when a STAC Item explicitly advertises one;
+- showing each image as a card with its preview, capture date, cloud cover, license and duplicate status;
 - reading STAC item metadata;
 - extracting imagery title, sensor, provider, dates, license, bounding box, and geometry information;
 - checking OpenAerialMap for possible existing imagery using provider item IDs, spatial overlap, and capture date (the same area on another day is shown as a note, not a duplicate);
@@ -74,11 +74,11 @@ The OAM handoff follows the current [OAM uploader integration contract](https://
 
 The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
 
-For a remote import, **Prepare OAM v2 upload** passes the public HTTPS GeoTIFF URL as source_url and the STAC Item URL as external_url in the URL fragment. The current OAM uploader reads source_url from that fragment and automatically switches to remote-source confirmation mode; the user reviews metadata and confirms manually. See the upstream [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). A local file has no public source_url, so the Local preparation workflow correctly opens the uploader's file-upload path instead.
+For a remote import, **Open upload form** passes the public HTTPS GeoTIFF URL as source_url and the STAC Item URL as external_url in the URL fragment. The current OAM uploader reads source_url from that fragment and automatically switches to remote-source confirmation mode; the user reviews metadata and confirms manually. See the upstream [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). A local file has no public source_url, so the **Prepare a local file** tool correctly opens the uploader's file-upload path instead.
 
 ## Local geospatial imagery → OAM workflow
 
-The Local preparation tab is report-driven. It works even when this Streamlit app is hosted because it never tries to open the user's local path or read raster bytes.
+**More tools → Prepare a local file** is report-driven. It works even when this Streamlit app is hosted because it never tries to open the user's local path or read raster bytes.
 
 1. Paste the full raster path, for example `D:\orthobekasigeotiff.tif`.
 2. On the Windows computer that contains the file, open QGIS / OSGeo4W Shell.

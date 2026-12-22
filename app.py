@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 from datetime import date, datetime, timezone
 import time
+from html import escape
 import folium
 from folium.plugins import Draw
 from streamlit_folium import st_folium
@@ -763,16 +764,13 @@ OAM_DEFAULT_LICENSE = ""
 HOTOSM_STAC_ITEMS_API = "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
 OAM_UPLOAD_LOOKUP_API = "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
 
-DEFAULT_SAMPLE_URL = (
-    "https://browser.moregeo.it/external/vantor-opendata.s3.amazonaws.com/"
-    "events/Indonesia-Earthquakes-Aug-2026/collection.json"
-)
 STAC_CATALOG_REGISTRY_URL = (
     "https://raw.githubusercontent.com/opengeos/geospatial-data-catalogs/"
     "master/stac_catalogs.json"
 )
 STAC_SEARCH_MAX_ITEMS = 1000
 STAC_SEARCH_MAX_PAGES = 10
+IMAGES_PER_PAGE = 12
 
 OAM_FIELDNAMES = [
     "item_url", "title", "platform", "sensor", "date_start", "date_end",
@@ -1485,6 +1483,7 @@ def extract_oam_metadata(
         "stac_license_reference": stac_license or "",
         "image_source_url": tiff_url or "",
         "thumbnail_url": find_stac_thumbnail_url(item_data, item_url),
+        "cloud_cover": properties.get("eo:cloud_cover"),
         "longitude_risk": False,
         "reprojection_command": "",
         "bbox": item_data.get("bbox"),
@@ -1721,7 +1720,11 @@ def parse_vantor_open_data_events(root_url: str, root_data: dict) -> list[dict]:
         seen.add(absolute_url)
         slug = path_parts[-2] if len(path_parts) > 2 else path_parts[-1]
         events.append({
-            "title": str(link.get("title") or slug.replace("-", " ").title()),
+            # Vantor slugs already carry their own capitals ("DRC-Ebola-May-2026").
+            "title": str(
+                link.get("title")
+                or (slug.title() if slug.islower() else slug).replace("-", " ")
+            ),
             "summary": str(link.get("description") or link.get("title") or ""),
             "url": absolute_url,
         })
@@ -2033,32 +2036,113 @@ def run_crawl(
 
     return all_links, tiff_links, oam_items, crawl_state
 
-# ---------- Streamlit Main Application UI ----------
-st.set_page_config(page_title="STAC Imagery Workbench", layout="wide", initial_sidebar_state="collapsed")
+# ---------- Event list and image card helpers ----------
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_MONTH_PATTERN = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
 
-st.title("STAC Imagery Workbench")
-st.markdown(
-    "Discover satellite and aerial imagery, inspect coverage, and prepare mapping "
-    "or OpenAerialMap handoffs."
+
+def disaster_event_date(url: str) -> tuple[int, int, int]:
+    """Read (year, month, day) from an event URL. Parts the provider omits are 0."""
+    parts = [part for part in urlsplit(url).path.split("/") if part]
+    slug = parts[-2] if len(parts) > 1 else ""
+    numeric = re.search(r"(20\d{2})-(0[1-9]|1[0-2])(?:-(\d{2}))?$", slug)
+    if numeric:
+        return int(numeric[1]), int(numeric[2]), int(numeric[3] or 0)
+    named = re.search(rf"-({_MONTH_PATTERN})-(20\d{{2}})$", slug, re.IGNORECASE)
+    if named:
+        return int(named[2]), MONTHS.index(named[1][:3].title()) + 1, 0
+    year = re.search(r"(20\d{2})$", slug)
+    return (int(year[1]), 0, 0) if year else (0, 0, 0)
+
+
+def disaster_event_label(title: str, url: str, provider: str) -> str:
+    """Name events from both providers the same way: "Name (Oct 2026) · Provider"."""
+    name = re.sub(r"^Planet Crisis Response\s*[—–-]\s*", "", title.strip())
+    name = re.sub(r"\s*\([^()]*20\d{2}\)$", "", name)
+    name = re.sub(rf"\s+(?:{_MONTH_PATTERN}\s+)?20\d{{2}}$", "", name)
+    year, month, _day = disaster_event_date(url)
+    when = f"{MONTHS[month - 1]} {year}" if month else str(year or "")
+    return f"{name} ({when}) · {provider}" if when else f"{name} · {provider}"
+
+
+def build_disaster_event_list(events_by_provider: dict[str, list[dict]]) -> list[dict]:
+    """Merge provider event lists, newest first."""
+    merged = [
+        {
+            "url": event["url"],
+            "label": disaster_event_label(event["title"], event["url"], provider),
+        }
+        for provider, events in events_by_provider.items()
+        for event in events
+    ]
+    return sorted(merged, key=lambda event: disaster_event_date(event["url"]), reverse=True)
+
+
+def describe_image_count(total: int, before: int, after: int) -> str:
+    """Summarise a selection in one line, e.g. "6 images: 1 before, 5 after"."""
+    line = f"{total} image" + ("" if total == 1 else "s")
+    known = [f"{count} {word}" for count, word in ((before, "before"), (after, "after")) if count]
+    if known and before + after < total:
+        known.append(f"{total - before - after} not labelled")
+    return f"{line}: {', '.join(known)}" if known else line
+
+
+def duplicate_badge(result: dict | None) -> tuple[str, str]:
+    """Return a short card label and badge colour for a duplicate-check result."""
+    if not result:
+        return "Not checked", "gray"
+    status = result.get("status_str", "")
+    if result.get("exists"):
+        if "unknown" in status:
+            return "Possible duplicate", "orange"
+        return "Already on OpenAerialMap", "orange"
+    if result.get("error"):
+        return "Could not check", "red"
+    if status.startswith("Inconclusive"):
+        return "Check incomplete", "orange"
+    if result.get("note"):
+        return "Same place, different date", "blue"
+    return "Not found on OpenAerialMap", "green"
+
+
+def preview_image_html(url: str, alt: str) -> str:
+    """Show the whole preview in a fixed shape, so cards line up without cropping."""
+    return (
+        f'<img src="{escape(url, quote=True)}" alt="{escape(alt, quote=True)}" loading="lazy" '
+        'style="display:block;width:100%;aspect-ratio:4/3;object-fit:contain;'
+        'background:rgba(128,128,128,.12);border-radius:6px">'
+    )
+
+
+# ---------- Streamlit Main Application UI ----------
+st.set_page_config(
+    page_title="Disaster images for OpenAerialMap", layout="wide", initial_sidebar_state="collapsed"
 )
-st.caption("A practical workspace for imagery discovery, review, and mapping preparation.")
+
+st.title("Find disaster images for OpenAerialMap")
+st.markdown(
+    "Choose a disaster, look at the satellite images, then open the OpenAerialMap upload form "
+    "with the details filled in. Nothing is uploaded until you submit that form."
+)
 
 active_workflow = ui.tabs(
-    options=["Discover & map", "Local preparation"],
-    value="Discover & map",
+    options=["Disaster events", "More tools"],
+    value="Disaster events",
     label="Workflow",
     variant="line",
     key="active-workflow-tabs",
 )
 
-if active_workflow == "Discover & map":
-    st.header("Discover imagery & map")
-    st.caption(
-        "Find imagery from STAC catalogs or public S3 folders, inspect footprints, "
-        "and prepare mapping or OAM handoffs."
+source_mode = "Disaster events"
+if active_workflow == "More tools":
+    source_mode = st.radio(
+        "Choose a tool",
+        ["Open a catalog link", "Browse a public S3 folder", "Prepare a local file"],
+        horizontal=True,
+        key="source_mode",
     )
 
-if active_workflow == "Local preparation":
+if source_mode == "Prepare a local file":
     st.header("Prepare local imagery")
     st.caption(
         "Run a local raster preflight, review the result, and continue to the official OAM uploader when ready."
@@ -2343,19 +2427,10 @@ if active_workflow == "Local preparation":
                 "OAM handles validation, COG creation, metadata extraction, and STAC registration after submission."
             )
 
-elif active_workflow == "Discover & map":
-    st.header("Choose an imagery source")
-    st.caption("Start with a STAC catalog or item, or browse a public S3 folder. Discovery only reads source metadata and links.")
-    source_mode = st.radio(
-        "Source type",
-        ["STAC catalog / item", "Public S3 bucket folder"],
-        horizontal=True,
-        key="source_mode",
-    )
-
-    if source_mode == "Public S3 bucket folder":
+else:
+    if source_mode == "Browse a public S3 folder":
         with st.container(border=True):
-            st.subheader("Public S3 bucket folder")
+            st.subheader("Browse a public S3 folder")
             st.caption("For public S3 Open Data buckets. The bucket-browser #prefix is read in your browser; imagery is never downloaded by this app.")
             s3_browser_url = st.text_input(
                 "S3 bucket-browser URL",
@@ -2476,12 +2551,36 @@ elif active_workflow == "Discover & map":
             else:
                 st.info("No GeoTIFFs matched this prefix and filter.")
 
-    if source_mode == "STAC catalog / item":
+    root_url_input = None
+    if source_mode == "Disaster events":
+        with st.spinner("Loading disaster events..."):
+            events_by_provider = {
+                "Planet": load_planet_disaster_events(PLANET_DISASTER_CATALOG_URL),
+                "Vantor": load_vantor_open_data_events(VANTOR_OPEN_DATA_CATALOG_URL),
+            }
+        for provider, provider_events in events_by_provider.items():
+            if not provider_events:
+                st.warning(f"The {provider} event list could not be loaded. Try again in 10 minutes.")
+        event_labels = {
+            event["url"]: event["label"] for event in build_disaster_event_list(events_by_provider)
+        }
+        event_urls = list(event_labels)
+        # Streamlit forgets a widget that is not on screen, so remember the choice.
+        last_event = st.session_state.get("last_disaster_event")
+        root_url_input = st.selectbox(
+            "Choose a disaster",
+            options=event_urls,
+            format_func=lambda url: event_labels.get(url, url),
+            index=event_urls.index(last_event) if last_event in event_urls else None,
+            placeholder="Newest first. Type a country or disaster to search.",
+            key="disaster_event",
+        )
+        st.session_state["last_disaster_event"] = root_url_input
+
+    if source_mode == "Open a catalog link":
         with st.container():
-            st.subheader("STAC catalog or item")
-            st.caption("Choose a public catalog, paste a STAC catalog or item URL, or paste a Source Cooperative Planet Disaster Data event page URL.")
-            if "stac_catalog_url" not in st.session_state:
-                st.session_state["stac_catalog_url"] = DEFAULT_SAMPLE_URL
+            st.subheader("Open a catalog link")
+            st.caption("For any STAC catalog, collection, item or STAC Browser link.")
             with st.expander("Find a public STAC catalog", expanded=False):
                 st.caption(
                     "Search the public catalog directory maintained by OpenGeo. "
@@ -2518,28 +2617,14 @@ elif active_workflow == "Discover & map":
                             st.session_state["stac_catalog_url"] = selected_catalog["url"]
                     else:
                         st.info("No public catalog matches that search.")
-        
-            pending_planet_event_url = st.session_state.pop("planet_event_to_open", None)
-            if pending_planet_event_url:
-                st.session_state["stac_catalog_url"] = pending_planet_event_url
-            pending_vantor_event_url = st.session_state.pop("vantor_event_to_open", None)
-            if pending_vantor_event_url:
-                st.session_state["stac_catalog_url"] = pending_vantor_event_url
-
-            source_buttons = st.columns(2)
-            with source_buttons[0]:
-                if st.button("Browse Planet Disaster Data events", key="browse-planet-disaster-data"):
-                    st.session_state["stac_catalog_url"] = PLANET_DISASTER_CATALOG_URL
-            with source_buttons[1]:
-                if st.button("Browse Vantor Open Data events", key="browse-vantor-open-data"):
-                    st.session_state["stac_catalog_url"] = VANTOR_OPEN_DATA_CATALOG_URL
 
             root_url_input = st.text_input(
-                "Data Catalog URL:",
+                "Catalog or image link",
+                placeholder="https://example.org/catalog.json",
                 key="stac_catalog_url",
             )
 
-    if source_mode == "STAC catalog / item" and root_url_input:
+    if root_url_input:
         real_url = normalize_planet_disaster_browser_url(extract_real_stac_url(root_url_input))
         event_prefix = extract_event_name_from_url(real_url)
 
@@ -2549,54 +2634,18 @@ elif active_workflow == "Discover & map":
             st.session_state["location_filter_bbox"] = None
             st.session_state["pending_drawing"] = None
             st.session_state.pop("active_stac_search", None)
+            st.session_state["visible_images"] = IMAGES_PER_PAGE
             st.session_state["last_processed_url"] = real_url
 
         crawl_url = real_url
-        if is_planet_disaster_root_url(real_url):
-            with st.spinner("Loading Planet disaster event catalog..."):
-                planet_events = load_planet_disaster_events(real_url)
-            if planet_events:
-                selected_event_index = st.selectbox(
-                    "Planet disaster event",
-                    options=list(range(len(planet_events))),
-                    format_func=lambda index: planet_events[index]["title"],
-                    key="planet_disaster_event_selection",
-                )
-                selected_event = planet_events[selected_event_index]
-                if selected_event.get("summary"):
-                    st.caption(selected_event["summary"])
-                if st.button("Open selected event catalog", key="open-planet-disaster-event"):
-                    st.session_state["planet_event_to_open"] = selected_event["url"]
-                    st.rerun()
-                st.info("Choose an event to inspect its imagery. The global catalog is not crawled automatically.")
-            else:
-                st.warning("No same-origin Planet event catalogs were found in the root STAC links.")
-            crawl_url = None
-        elif is_vantor_open_data_root_url(real_url):
-            with st.spinner("Loading Vantor Open Data event catalog..."):
-                vantor_events = load_vantor_open_data_events(real_url)
-            if vantor_events:
-                selected_vantor_index = st.selectbox(
-                    "Vantor Open Data event",
-                    options=list(range(len(vantor_events))),
-                    format_func=lambda index: vantor_events[index]["title"],
-                    key="vantor_open_data_event_selection",
-                )
-                selected_vantor_event = vantor_events[selected_vantor_index]
-                if selected_vantor_event.get("summary"):
-                    st.caption(selected_vantor_event["summary"])
-                if st.button("Open selected Vantor event", key="open-vantor-open-data-event"):
-                    st.session_state["vantor_event_to_open"] = selected_vantor_event["url"]
-                    st.rerun()
-                st.info("Choose an event to inspect its imagery. The global Vantor catalog is not crawled automatically.")
-            else:
-                st.warning("No same-origin Vantor event catalogs were found in the root STAC links.")
+        if is_planet_disaster_root_url(real_url) or is_vantor_open_data_root_url(real_url):
+            st.info("This link lists many disasters. Pick one in the Disaster events tab instead.")
             crawl_url = None
 
-        use_api_search = st.checkbox(
-            "Search this STAC API with filters instead of browsing catalog links",
+        use_api_search = source_mode == "Open a catalog link" and st.checkbox(
+            "Search this catalog with filters",
             key="use_stac_api_search",
-            help="Requires the STAC root to advertise an HTTPS GET search link. Uses core bbox, datetime, collections and limit parameters.",
+            help="Works only for a STAC API that advertises an HTTPS GET search link.",
         )
         if use_api_search and crawl_url:
             try:
@@ -2660,7 +2709,7 @@ elif active_workflow == "Discover & map":
         crawl_state = {"pages": 0, "capped": False, "post_next": False, "failed_items": []}
         retry_nonce = st.session_state.get("stac_retry_nonce", 0)
         if crawl_url:
-            with st.spinner("Discovering STAC items and imagery assets..."):
+            with st.spinner("Loading images. A large event can take half a minute..."):
                 if use_api_search:
                     all_links, tiff_links, oam_items, crawl_state = run_crawl(
                         crawl_url,
@@ -2678,8 +2727,8 @@ elif active_workflow == "Discover & map":
                 if (is_planet_disaster_catalog_url(real_url) or is_vantor_open_data_catalog_url(real_url)) and not use_api_search:
                     source_name = "Planet" if is_planet_disaster_catalog_url(real_url) else "Vantor"
                     st.warning(
-                        f"{source_name} event discovery stopped at {PLANET_DISASTER_MAX_ITEMS} scenes. "
-                        "Choose a narrower event collection or inspect its STAC links for a smaller scope."
+                        f"This {source_name} event has more than {PLANET_DISASTER_MAX_ITEMS} images. "
+                        f"Only the first {PLANET_DISASTER_MAX_ITEMS} are shown."
                     )
                 else:
                     st.warning(
@@ -2694,8 +2743,7 @@ elif active_workflow == "Discover & map":
             failed_items = crawl_state.get("failed_items", [])
             if failed_items:
                 st.warning(
-                    f"{len(failed_items)} STAC request(s) remained unavailable after retries. "
-                    "The results below are partial; retry discovery to fetch the missing catalog or Item documents."
+                    f"{len(failed_items)} request(s) failed, so some images may be missing below."
                 )
                 with st.expander(f"View {len(failed_items)} failed request(s)"):
                     for failure in failed_items:
@@ -2703,27 +2751,22 @@ elif active_workflow == "Discover & map":
                         st.caption(
                             f"Attempts: {failure['attempts']} · Last error: {failure['error']}"
                         )
-                if st.button("Retry discovery", key="retry-stac-discovery"):
+                if st.button("Try again", key="retry-stac-discovery"):
                     st.session_state["stac_retry_nonce"] = retry_nonce + 1
                     st.rerun()
 
         if crawl_url and all_links:
-            st.divider()
-            st.header("Filter by area (optional)")
-            
-            group_by_location = st.toggle("Draw a box on the map to filter images")
-            
+            group_by_location = st.toggle("Show on a map and filter by area")
+
             if group_by_location:
-                st.info("Draw an area around the activation you need. Filtering reduces the number of scenes sent to mapping software.")
+                st.caption("Draw a box on the map, then select Apply filter to keep only the images it touches.")
                 items_with_bbox = [m for m in oam_items if parse_bbox_2d(m.get("bbox"))]
                 if items_with_bbox:
                     parsed_bboxes = [parse_bbox_2d(m["bbox"]) for m in items_with_bbox]
                     all_lons = [b[0] for b in parsed_bboxes] + [b[2] for b in parsed_bboxes]
                     all_lats = [b[1] for b in parsed_bboxes] + [b[3] for b in parsed_bboxes]
-                    center_lat = sum(all_lats) / len(all_lats)
-                    center_lon = sum(all_lons) / len(all_lons)
-
-                    fmap = folium.Map(location=[center_lat, center_lon], zoom_start=6)
+                    fmap = folium.Map()
+                    fmap.fit_bounds([[min(all_lats), min(all_lons)], [max(all_lats), max(all_lons)]])
                     for m in items_with_bbox:
                         b = parse_bbox_2d(m["bbox"])
                         folium.Rectangle(
@@ -2738,8 +2781,8 @@ elif active_workflow == "Discover & map":
                         edit_options={"edit": False},
                     ).add_to(fmap)
 
-                    map_data = st_folium(fmap, height=380, width=700, key="location_filter_map")
-                    
+                    map_data = st_folium(fmap, height=380, use_container_width=True, key="location_filter_map")
+
                     if map_data and map_data.get("last_active_drawing"):
                         st.session_state["pending_drawing"] = map_data["last_active_drawing"]
 
@@ -2768,59 +2811,182 @@ elif active_workflow == "Discover & map":
                 display_tiff_links = tiff_links
                 display_oam_items = oam_items
 
-            # Dashboard Metrics
             pre_items = [e for e in display_tiff_links if get_item_phase(e) == "PRE"]
             post_items = [e for e in display_tiff_links if get_item_phase(e) == "POST"]
-            all_items = [e for e in display_tiff_links]
+            all_items = list(display_tiff_links)
 
-            st.subheader("Discovery results")
-            st.caption("STAC items found vs. usable GeoTIFF scenes (current area filter).")
-            m1, m2, m3, m4 = st.columns(4)
-            with m1:
-                st.metric("STAC items inspected", len(display_oam_items))
-                st.caption("Items found in the selected area")
-            with m2:
-                st.metric("Usable GeoTIFFs", len(display_tiff_links))
-                st.caption("Scenes with a usable GeoTIFF asset")
-            with m3:
-                st.metric("PRE-event", len(pre_items))
-                st.caption("Before-disaster baseline scenes")
-            with m4:
-                st.metric("POST-event", len(post_items))
-                st.caption("After-disaster scenes")
+            usable_items = sorted(
+                (meta for meta in display_oam_items if meta.get("image_source_url")),
+                key=lambda meta: str(meta.get("raw_datetime") or ""),
+                reverse=True,
+            )
+            st.subheader(describe_image_count(len(usable_items), len(pre_items), len(post_items)))
+            without_file = len(display_oam_items) - len(usable_items)
+            if without_file:
+                st.caption(
+                    f"{without_file} more {'has' if without_file == 1 else 'have'} no usable image file, "
+                    f"so {'it is' if without_file == 1 else 'they are'} not shown."
+                )
 
-            st.divider()
-            st.header("Prepare a handoff")
+            duplicate_results = st.session_state["oam_duplicates"]
+            for meta in display_oam_items:
+                result = duplicate_results.get(meta["item_url"]) or {}
+                meta["oam_duplicate_status"] = result.get("status_str", "Not checked")
+                meta["oam_duplicate_note"] = result.get("note", "")
+                meta["oam_existing_link"] = result.get("link", "")
 
-            tab_tm, tab_oam, tab_adv = st.tabs([
-                "Tasking Manager / JOSM", 
-                "OpenAerialMap", 
-                "Advanced data"
-            ])
+            tab_images, tab_tm, tab_adv = st.tabs(["Images", "Use in mapping tools", "Raw links"])
+
+            with tab_images:
+                if usable_items:
+                    phase_filter = "All"
+                    if pre_items and post_items:
+                        phase_filter = st.radio(
+                            "Show", ["All", "Before", "After"], horizontal=True, key="image_phase_filter"
+                        )
+                    wanted_phase = {"Before": "PRE", "After": "POST"}.get(phase_filter)
+                    matching_items = [
+                        meta for meta in usable_items
+                        if wanted_phase is None or get_item_phase(meta) == wanted_phase
+                    ]
+                    shown_items = matching_items[:st.session_state.get("visible_images", IMAGES_PER_PAGE)]
+
+                    # Failed checks stay in the list, so the same button retries them.
+                    unchecked = [
+                        meta for meta in shown_items
+                        if (duplicate_results.get(meta["item_url"]) or {"error": True}).get("error")
+                    ]
+                    if unchecked:
+                        subject = "this image is" if len(unchecked) == 1 else f"these {len(unchecked)} images are"
+                        check_label = f"Check if {subject} already on OpenAerialMap"
+                        if all(meta["item_url"] in duplicate_results for meta in unchecked):
+                            check_label = f"Try again: {len(unchecked)} could not be checked"
+                        if st.button(check_label, type="primary", key="check-oam-duplicates"):
+                            progress_bar = st.progress(0, text="Checking OpenAerialMap...")
+                            for index, meta in enumerate(unchecked, 1):
+                                duplicate_results[meta["item_url"]] = check_oam_duplicate(meta)
+                                progress_bar.progress(index / len(unchecked), text=f"Checked {index} of {len(unchecked)}")
+                                time.sleep(0.10)
+                            st.rerun()
+                    else:
+                        st.caption(
+                            "Checked. Uploads that OpenAerialMap has not published yet cannot be found by this check."
+                        )
+
+                    def render_image_card(meta: dict):
+                        result = duplicate_results.get(meta["item_url"])
+                        phase = {"PRE": "Before", "POST": "After"}.get(get_item_phase(meta))
+                        day = parse_utc_day(meta.get("raw_datetime"))
+                        day_text = f"{day.day} {MONTHS[day.month - 1]} {day.year}" if day else "Date unknown"
+                        with st.container(border=True, height="stretch"):
+                            if meta.get("thumbnail_url"):
+                                st.html(preview_image_html(
+                                    meta["thumbnail_url"],
+                                    f"Preview of the {meta['provider']} image from {day_text}",
+                                ))
+                            else:
+                                st.caption("No preview picture available")
+                            st.markdown(f"**{day_text}**" + (f" · {phase} the disaster" if phase else ""))
+                            badge_text, badge_color = duplicate_badge(result)
+                            st.badge(badge_text, color=badge_color)
+                            cloud = meta.get("cloud_cover")
+                            facts = [meta["provider"], meta["sensor"]]
+                            if isinstance(cloud, (int, float)):
+                                facts.append(f"{cloud:.0f}% cloud")
+                            facts.append(meta.get("stac_license_reference") or "License not stated")
+                            st.caption(" · ".join(str(fact) for fact in facts if fact))
+
+                            existing_link = (result or {}).get("link")
+                            other_link = (result or {}).get("related_link")
+                            if existing_link:
+                                st.link_button("See it on OpenAerialMap", existing_link, width="stretch")
+                            elif other_link:
+                                st.link_button("See the other image", other_link, width="stretch")
+                            st.link_button(
+                                "Open upload form",
+                                build_oam_prefill_url(
+                                    title=build_oam_phase_title(
+                                        meta["title"],
+                                        item_url=meta.get("item_url"),
+                                        source_url=meta.get("image_source_url"),
+                                        phase=meta.get("phase"),
+                                    ),
+                                    source_url=meta["image_source_url"],
+                                    provider=meta.get("provider") or None,
+                                    platform=meta.get("platform") or None,
+                                    sensor=meta.get("sensor") or None,
+                                    license=meta.get("stac_license_reference") or None,
+                                    acquisition_start=meta.get("raw_datetime") or None,
+                                    acquisition_end=meta.get("raw_datetime") or None,
+                                    external_id=meta.get("provider_item_id") or None,
+                                    external_url=meta.get("item_url") or None,
+                                ),
+                                width="stretch",
+                            )
+                            with st.expander("Details"):
+                                for label, value in (
+                                    ("Title", meta["title"]),
+                                    ("Taken", meta["date_start"]),
+                                    ("Image file", meta["image_source_url"]),
+                                    ("Source page", meta["item_url"]),
+                                    ("Duplicate check", meta["oam_duplicate_status"]),
+                                    ("Note", meta["oam_duplicate_note"]),
+                                ):
+                                    if value:
+                                        st.caption(label)
+                                        st.code(value, language=None, wrap_lines=True)
+
+                    # One row at a time keeps the reading order correct on phones.
+                    for row_start in range(0, len(shown_items), 3):
+                        for column, meta in zip(st.columns(3), shown_items[row_start:row_start + 3]):
+                            with column:
+                                render_image_card(meta)
+
+                    hidden_count = len(matching_items) - len(shown_items)
+                    if hidden_count:
+                        next_count = min(IMAGES_PER_PAGE, hidden_count)
+                        if st.button(f"Show {next_count} more ({hidden_count} not shown yet)"):
+                            st.session_state["visible_images"] = len(shown_items) + IMAGES_PER_PAGE
+                            st.rerun()
+
+                    csv_buffer = io.StringIO()
+                    writer = csv.DictWriter(csv_buffer, fieldnames=OAM_FIELDNAMES, extrasaction="ignore")
+                    writer.writeheader()
+                    writer.writerows(display_oam_items)
+                    st.download_button(
+                        label="Download this list (CSV)",
+                        data=csv_buffer.getvalue(),
+                        file_name=f"{event_prefix}_audit_log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                        mime="text/csv",
+                        help="Use it as a checklist of the images you have uploaded.",
+                    )
+                else:
+                    st.info("None of these results has an image file that OpenAerialMap can use.")
 
             with tab_tm:
-                st.info("Use HOT tile endpoints for Vantor and Planet Disaster Data, or provide an existing public XYZ/TMS tile URL for another imagery source.")
+                st.caption("Copy a link below to see these images behind your map while you edit.")
 
-                mosaic_tab_pre, mosaic_tab_post, mosaic_tab_all = st.tabs([
-                    f"PRE-Event Baseline ({len(pre_items)} scenes)",
-                    f"POST-Event Damage ({len(post_items)} scenes)",
-                    f"ALL Scenes ({len(all_items)} scenes)"
+                mosaic_tab_all, mosaic_tab_pre, mosaic_tab_post = st.tabs([
+                    f"All ({len(all_items)})",
+                    f"Before ({len(pre_items)})",
+                    f"After ({len(post_items)})",
                 ])
 
                 def render_instant_tms_workflow(items: list[dict], category_name: str):
                     if not items:
-                        st.info(f"No {category_name} images found in this selection.")
+                        st.info("No images in this group.")
                         return
 
-                    custom_template = st.text_input(
-                        f"Custom XYZ/TMS tile URL for {category_name} scenes",
-                        placeholder="https://tiles.example.org/{z}/{x}/{y}.png",
-                        key=f"custom_tile_template_{category_name.lower()}",
-                        help="Paste a public HTTPS tile URL template. It must already serve the imagery or mosaic you want to use; a STAC catalog URL or COG asset URL alone is not a tile service.",
-                    )
                     providers = {str(item.get("provider") or "").casefold() for item in items}
                     is_planet = all(is_planet_disaster_catalog_url(item.get("item_url", "")) for item in items)
                     is_vantor = providers == {"vantor"}
+                    with st.expander("Use your own tile link", expanded=not (is_planet or is_vantor)):
+                        custom_template = st.text_input(
+                            f"Tile link for {category_name} images",
+                            placeholder="https://tiles.example.org/{z}/{x}/{y}.png",
+                            key=f"custom_tile_template_{category_name.lower()}",
+                            help="A public HTTPS XYZ/TMS tile address that already serves the images. A catalog or GeoTIFF link does not work here.",
+                        )
 
                     if custom_template.strip():
                         try:
@@ -2859,7 +3025,7 @@ elif active_workflow == "Discover & map":
                             )
                         else:
                             long_url_hint = (
-                                "Reduce the scene selection or use the PRE/POST tabs to create shorter layers. "
+                                "Use the Before or After tab, or filter by area, to get a shorter link. "
                                 "This is a precaution; HOT's published URL-length limit has not been confirmed."
                             )
                         st.warning(
@@ -2883,127 +3049,16 @@ elif active_workflow == "Discover & map":
                                 st.markdown(f"`{idx}. {img_id}`")
 
                 with mosaic_tab_pre:
-                    render_instant_tms_workflow(pre_items, "PRE")
+                    render_instant_tms_workflow(pre_items, "before")
                 with mosaic_tab_post:
-                    render_instant_tms_workflow(post_items, "POST")
+                    render_instant_tms_workflow(post_items, "after")
                 with mosaic_tab_all:
-                    render_instant_tms_workflow(all_items, "ALL")
-
-            with tab_oam:
-                st.info("Check for an existing image before preparing a handoff. Duplicate footprints make the imagery catalog harder to use.")
-                st.markdown("**Ready to upload?** Use the prefilled OAM v2 handoff for each selected scene. The source GeoTIFF stays at its public URL; OAM fetches it server-side.")
-
-                if display_oam_items:
-                    if st.button("Check OAM v2 for Duplicates"):
-                        st.session_state["oam_duplicates"] = {}
-                        progress_bar = st.progress(0, text="Checking v2 STAC database...")
-                        total = len(display_oam_items)
-                        for i, meta in enumerate(display_oam_items):
-                            result = check_oam_duplicate(meta)
-                            st.session_state["oam_duplicates"][meta["item_url"]] = result
-                            if result.get("exists") and result.get("link"):
-                                meta["oam_existing_link"] = result["link"]
-                            progress_bar.progress((i + 1) / total)
-                            time.sleep(0.10)
-                        progress_bar.empty()
-                        st.success("Verification complete! Check the results below.")
-
-                    for meta in display_oam_items:
-                        dup_info = st.session_state.get("oam_duplicates", {}).get(meta["item_url"])
-                        if dup_info:
-                            meta["oam_duplicate_status"] = dup_info.get("status_str", "Not checked")
-                            meta["oam_duplicate_note"] = dup_info.get("note", "")
-                            if dup_info.get("link"):
-                                meta["oam_existing_link"] = dup_info["link"]
-                        else:
-                            meta["oam_duplicate_status"] = "Not checked"
-
-                    for idx, meta in enumerate(display_oam_items, 1):
-                        status_label = meta["oam_duplicate_status"]
-                        dup_info = st.session_state.get("oam_duplicates", {}).get(meta["item_url"]) or {}
-                        with st.expander(f"{idx}. {meta['title']} | Status: [{status_label}]"):
-                            if meta.get("thumbnail_url"):
-                                st.image(meta["thumbnail_url"], caption="STAC thumbnail asset")
-                            if "Already exists" in status_label:
-                                st.warning(status_label)
-                                if meta.get("oam_existing_link"):
-                                    if "Exact ID" in status_label:
-                                        st.link_button("View exact image (HOTOSM Viewer)", meta["oam_existing_link"])
-                                    else:
-                                        st.link_button("View overlapping image (HOTOSM Viewer)", meta["oam_existing_link"])
-                            elif "Not found" in status_label:
-                                st.success(f"{status_label} – Ready for submission.")
-                            elif "Inconclusive" in status_label or "Unable to check" in status_label:
-                                st.warning(status_label)
-                            elif "Check Failed" in status_label:
-                                st.error(status_label)
-
-                            if dup_info.get("note"):
-                                st.info(f"{dup_info['note']}. OAM already has imagery of this place from another day.")
-                                st.link_button("View the other image (HOTOSM Viewer)", dup_info["related_link"])
-
-                            if meta.get("image_source_url"):
-                                prefill = build_oam_prefill_url(
-                                    title=build_oam_phase_title(
-                                        meta["title"],
-                                        item_url=meta.get("item_url"),
-                                        source_url=meta.get("image_source_url"),
-                                        phase=meta.get("phase"),
-                                    ),
-                                    source_url=meta["image_source_url"],
-                                    provider=meta.get("provider") or None,
-                                    platform=meta.get("platform") or None,
-                                    sensor=meta.get("sensor") or None,
-                                    license=meta.get("stac_license_reference") or None,
-                                    acquisition_start=meta.get("raw_datetime") or None,
-                                    acquisition_end=meta.get("raw_datetime") or None,
-                                    external_id=meta.get("provider_item_id") or None,
-                                    external_url=meta.get("item_url") or None,
-                                )
-                                st.link_button("Prepare OAM v2 upload", prefill)
-                                st.caption("Review the prefilled metadata in OAM before submitting. The source URL is passed to OAM; this app does not download the imagery.")
-
-                            fields = [
-                                ("Title", meta["title"]),
-                                ("Platform", meta["platform"]),
-                                ("Sensor", meta["sensor"]),
-                                ("Date start", meta["date_start"]),
-                                ("Image source (Url)", meta["image_source_url"]),
-                                ("Provider", meta["provider"]),
-                                ("Duplicate Status", meta["oam_duplicate_status"]),
-                            ]
-                            for label, value in fields:
-                                col_lbl, col_val = st.columns([1, 3])
-                                with col_lbl:
-                                    st.markdown(f"**{label}**")
-                                with col_val:
-                                    st.code(value, language=None)
-
-                    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-                    export_csv_filename = f"{event_prefix}_audit_log_{timestamp_str}.csv"
-
-                    csv_buffer = io.StringIO()
-                    writer = csv.DictWriter(csv_buffer, fieldnames=OAM_FIELDNAMES, extrasaction="ignore")
-                    writer.writeheader()
-                    for meta in display_oam_items:
-                        writer.writerow(meta)
-
-                    st.markdown("---")
-                    st.download_button(
-                        label="Download audit log / checklist (CSV)",
-                        data=csv_buffer.getvalue(),
-                        file_name=export_csv_filename,
-                        mime="text/csv",
-                        help="Use this CSV as a checklist to keep track of which URLs you have manually uploaded to OAM v2."
-                    )
-
-                else:
-                    st.info("No OAM-compatible STAC items are available for the current selection.")
+                    render_instant_tms_workflow(all_items, "all")
 
             with tab_adv:
-                st.caption("Raw Data Endpoints for Developers")
+                st.caption("Source pages for every image found, for developers.")
                 for idx, link in enumerate(all_links, 1):
                     st.markdown(f"{idx}. [{link}]({link})")
 
         elif crawl_url:
-            st.info("No STAC imagery links were found. Check the catalog URL or try another STAC item.")
+            st.info("No images found at this link. Check it, or try another one.")
