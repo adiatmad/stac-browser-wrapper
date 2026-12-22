@@ -10,7 +10,7 @@ import os
 import ntpath
 import math
 from pathlib import Path
-from datetime import datetime
+from datetime import date, datetime, timezone
 import time
 import folium
 from folium.plugins import Draw
@@ -778,7 +778,7 @@ OAM_FIELDNAMES = [
     "item_url", "title", "platform", "sensor", "date_start", "date_end",
     "image_source_url", "provider", "tags", "license_oam_default", 
     "stac_license_reference", "longitude_risk", "reprojection_command", 
-    "provider_item_id", "oam_duplicate_status", "oam_existing_link"
+    "provider_item_id", "oam_duplicate_status", "oam_existing_link", "oam_duplicate_note"
 ]
 
 # ---------- Session State Initialization ----------
@@ -800,19 +800,15 @@ def parse_bbox_2d(bbox: list):
     return [bbox[0], bbox[1], bbox[2], bbox[3]]
 
 def calculate_exact_iou(stac_geom: dict, oam_bbox: list) -> float:
-    if not oam_bbox:
+    if not stac_geom or not oam_bbox:
         return 0.0
     try:
         oam_2d = parse_bbox_2d(oam_bbox)
         if not oam_2d:
             return 0.0
         poly_oam = box(*oam_2d)
-        
-        if stac_geom:
-            poly_stac = shape(stac_geom)
-        else:
-            poly_stac = poly_oam
-            
+        poly_stac = shape(stac_geom)
+
         if not poly_stac.is_valid:
             poly_stac = poly_stac.buffer(0)
         if not poly_oam.is_valid:
@@ -972,10 +968,49 @@ def _fetch_oam_duplicate_features(
     return features, page_limit, False
 
 
+def parse_utc_day(value: Any) -> date | None:
+    """Return the UTC calendar day of an ISO 8601 timestamp, or None."""
+    text = re.sub(r"(\.\d{6})\d+", r"\1", str(value or "").strip())
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(timezone.utc)
+    return parsed.date()
+
+
+def compare_capture_day(scene_datetime: Any, oam_properties: dict) -> tuple[str, str]:
+    """Compare capture days, returning (SAME | DIFFERENT | UNKNOWN, OAM date label).
+
+    OAM items may carry only a day (midnight UTC), so times are not compared.
+    STAC allows a start/end range instead of a single datetime.
+    """
+    single = oam_properties.get("datetime")
+    start = parse_utc_day(oam_properties.get("start_datetime") or single)
+    end = parse_utc_day(oam_properties.get("end_datetime") or single)
+    start, end = start or end, end or start
+    scene = parse_utc_day(scene_datetime)
+    if start is None or end is None or scene is None:
+        return "UNKNOWN", ""
+    label = start.isoformat() if start == end else f"{start.isoformat()} to {end.isoformat()}"
+    return ("SAME" if start <= scene <= end else "DIFFERENT"), label
+
+
 def check_oam_duplicate(meta: dict) -> dict:
     provider_item_id = str(meta.get("provider_item_id") or "").strip()
     stac_bbox = parse_bbox_2d(meta.get("bbox"))
     stac_geom = meta.get("geometry")
+    if not stac_geom and stac_bbox:
+        west, south, east, north = stac_bbox
+        stac_geom = {
+            "type": "Polygon",
+            "coordinates": [[
+                [west, south], [east, south], [east, north], [west, north], [west, south],
+            ]],
+        }
     headers = {"User-Agent": "STAC-to-OAM-Tool/8.1"}
 
     if not stac_bbox:
@@ -1031,6 +1066,7 @@ def check_oam_duplicate(meta: dict) -> dict:
         features, pages_checked, incomplete = _fetch_oam_duplicate_features(
             params, headers
         )
+        other_date: dict | None = None
         for item in features:
             stac_id = str(item.get("id") or "")
             properties = item.get("properties") or {}
@@ -1064,14 +1100,34 @@ def check_oam_duplicate(meta: dict) -> dict:
             if oam_bbox:
                 iou = calculate_exact_iou(stac_geom, oam_bbox)
                 if iou > 0.70:
+                    day_match, oam_day = compare_capture_day(
+                        meta.get("raw_datetime"), properties
+                    )
+                    if day_match == "DIFFERENT":
+                        # Same place on another day is not a duplicate. Keep the
+                        # closest footprint for a note and keep looking.
+                        if other_date is None or iou > other_date["iou"]:
+                            other_date = {"iou": iou, "day": oam_day, "id": stac_id}
+                        continue
+                    date_note = (
+                        "same date" if day_match == "SAME"
+                        else "capture date unknown, check manually"
+                    )
                     return {
                         "exists": True,
                         "oam_id": stac_id,
-                        "status_str": f"Already exists (Spatial Overlap {int(iou * 100)}%)",
+                        "status_str": (
+                            f"Already exists (Spatial Overlap {int(iou * 100)}%, {date_note})"
+                        ),
                         "link": generate_oam_map_link(stac_id),
                         "error": None,
                         "pages_checked": pages_checked,
                     }
+
+        other_date_note = (
+            f"Same area, different date ({other_date['day']})" if other_date else ""
+        )
+        related_link = generate_oam_map_link(other_date["id"]) if other_date else ""
 
         if incomplete:
             return {
@@ -1084,6 +1140,8 @@ def check_oam_duplicate(meta: dict) -> dict:
                 "link": "",
                 "error": None,
                 "pages_checked": pages_checked,
+                "note": other_date_note,
+                "related_link": related_link,
             }
 
         return {
@@ -1096,6 +1154,8 @@ def check_oam_duplicate(meta: dict) -> dict:
             "link": "",
             "error": None,
             "pages_checked": pages_checked,
+            "note": other_date_note,
+            "related_link": related_link,
         }
     except Exception as e:
         return {
@@ -2852,6 +2912,7 @@ elif active_workflow == "Discover & map":
                         dup_info = st.session_state.get("oam_duplicates", {}).get(meta["item_url"])
                         if dup_info:
                             meta["oam_duplicate_status"] = dup_info.get("status_str", "Not checked")
+                            meta["oam_duplicate_note"] = dup_info.get("note", "")
                             if dup_info.get("link"):
                                 meta["oam_existing_link"] = dup_info["link"]
                         else:
@@ -2859,6 +2920,7 @@ elif active_workflow == "Discover & map":
 
                     for idx, meta in enumerate(display_oam_items, 1):
                         status_label = meta["oam_duplicate_status"]
+                        dup_info = st.session_state.get("oam_duplicates", {}).get(meta["item_url"]) or {}
                         with st.expander(f"{idx}. {meta['title']} | Status: [{status_label}]"):
                             if meta.get("thumbnail_url"):
                                 st.image(meta["thumbnail_url"], caption="STAC thumbnail asset")
@@ -2875,7 +2937,11 @@ elif active_workflow == "Discover & map":
                                 st.warning(status_label)
                             elif "Check Failed" in status_label:
                                 st.error(status_label)
-                            
+
+                            if dup_info.get("note"):
+                                st.info(f"{dup_info['note']}. OAM already has imagery of this place from another day.")
+                                st.link_button("View the other image (HOTOSM Viewer)", dup_info["related_link"])
+
                             if meta.get("image_source_url"):
                                 prefill = build_oam_prefill_url(
                                     title=build_oam_phase_title(
