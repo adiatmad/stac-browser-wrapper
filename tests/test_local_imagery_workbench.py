@@ -21,7 +21,7 @@ class ReportDrivenLocalImageryWorkflowTests(unittest.TestCase):
         self.assertIn('copy_report = f"clip < {report_path}"', source)
         self.assertIn('"run_all": run_all', source)
         self.assertIn('f"{version} & {cog_driver} & {report_file} "', source)
-        self.assertIn('f"&& {copy_report} && {size}"', source)
+        self.assertIn('f"&& ({copy_report} || echo WARNING: clipboard copy failed) && {size}"', source)
         self.assertIn('"open_report": f"notepad {report_path}"', source)
         self.assertNotIn('gdalinfo -json {quoted} | clip', source)
         self.assertIn("parse_oam_gdalinfo_report(report_text)", source)
