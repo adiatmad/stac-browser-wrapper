@@ -74,6 +74,7 @@ The application includes functionality for:
 - reading STAC item metadata;
 - extracting imagery title, sensor, provider, dates, license, bounding box, and geometry information;
 - checking OpenAerialMap for possible existing imagery using provider item IDs, spatial overlap, and capture date (the same area on another day is shown as a note, not a duplicate);
+- marking images from before or after the event, from the image's address, its own data or a [PRE] or [POST] mark in the title;
 - filtering STAC items spatially;
 - preparing OAM-oriented metadata fields;
 - creating tile links for Tasking Manager, iD Editor and JOSM;
@@ -95,6 +96,11 @@ To run the tests:
 
     python -m unittest discover -s tests -p "test_*.py"
     node --test tests/web/find.test.mjs
+
+Two more tests open the app and the page in a real browser. They need `pip install playwright` and `playwright install chromium`:
+
+    python tests/ui_browser_smoke.py
+    python tests/web_browser_smoke.py
 
 ## OpenAerialMap compatibility
 
