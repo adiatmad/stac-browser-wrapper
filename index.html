@@ -16,21 +16,20 @@
 <header>
   <h1>Find disaster images for OpenAerialMap</h1>
   <p>Choose a disaster, look at the satellite images, then open the upload form with the details filled in. Nothing is uploaded until you submit that form.</p>
+  <nav aria-label="Where are the images?">
+    <a href="#" data-tool="">Disasters</a>
+    <a href="#tool=catalog" data-tool="catalog">Other catalogs</a>
+    <a href="#tool=s3" data-tool="s3">Public S3 folder</a>
+    <a href="#tool=file" data-tool="file">File on your computer</a>
+  </nav>
 </header>
 <main>
-  <section aria-label="Choose a disaster">
+  <section id="disasters" aria-label="Choose a disaster">
     <label for="event">Disaster</label>
     <select id="event" disabled><option value="">Loading the list</option></select>
     <div id="event-problem"></div>
-    <details>
-      <summary>It’s not in the list</summary>
-      <form id="paste">
-        <label for="link">Link to a STAC catalog or image</label>
-        <div class="row"><input id="link" type="text" inputmode="url" autocomplete="off" placeholder="https://example.org/catalog.json" required aria-describedby="link-problem"><button>Open</button></div>
-        <p id="link-problem" class="problem" role="alert"></p>
-      </form>
-    </details>
   </section>
+  <section id="tool" hidden></section>
   <p id="status" role="status"></p>
   <section id="results" hidden aria-labelledby="count">
     <h2 id="count" tabindex="-1"></h2>
@@ -43,13 +42,24 @@
       <h2 id="links-title">See these images behind your map</h2>
       <p>For Tasking Manager, iD and JOSM. The links follow what you choose above, for example only the images from after the disaster.</p>
       <div id="map-links"></div>
+      <details id="own-map">
+        <summary>Use the link of another map service</summary>
+        <form id="own-map-form" novalidate>
+          <label for="own-map-link">Link of the map service</label>
+          <p class="soft" id="own-map-note">With {z}, {x} and {y} in it. A link to a catalog or a GeoTIFF doesn’t work here.</p>
+          <div class="row"><input id="own-map-link" type="text" inputmode="url" autocomplete="off" placeholder="https://tiles.example.org/{z}/{x}/{y}.png" aria-describedby="own-map-note own-map-problem"><button>Make the links</button></div>
+          <p id="own-map-problem" class="problem" role="alert"></p>
+        </form>
+        <div id="own-map-links"></div>
+      </details>
     </section>
+    <div id="sources"></div>
   </section>
   <noscript><p class="problem">This page needs JavaScript. Please turn it on, or use the <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a>.</p></noscript>
 </main>
 <footer>
-  <p>Planet and Vantor share these images with the license CC BY-NC 4.0: name the owner, no commercial use. Planet <a href="https://source.coop/planet/disasterdata#openstreetmap-waiver">allows tracing for OpenStreetMap</a>. For Vantor images, check their terms first.</p>
-  <p>Search in other catalogs, open a public S3 folder or prepare a file from your computer: use the <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a>. <a href="https://github.com/adiatmad/stac-browser-wrapper">Code and questions on GitHub</a></p>
+  <p>Planet and Vantor share their disaster images with the license CC BY-NC 4.0: name the owner, no commercial use. Planet <a href="https://source.coop/planet/disasterdata#openstreetmap-waiver">allows tracing for OpenStreetMap</a>. For Vantor images, check their terms first. Images from other places have their own license.</p>
+  <p>A few catalogs don’t let web pages read them. The <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a> can. <a href="https://github.com/adiatmad/stac-browser-wrapper">Code and questions on GitHub</a></p>
 </footer>
 </body>
 </html>

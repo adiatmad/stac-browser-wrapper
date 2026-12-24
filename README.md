@@ -30,12 +30,16 @@ The page is small and has no server of its own, so it can't fall asleep. Your br
 
 If Planet's or Vantor's own server is down, this page can't help.
 
-## Two versions
+## What else it can do
 
-| | [Page](https://adiatmad.github.io/stac-browser-wrapper/) | [Streamlit app](https://stac-browser-wrapper.streamlit.app/) |
-|---|---|---|
-| Use it for | Disasters from Planet and Vantor | Other catalogs, public S3 folders, files on your computer, your own tile links |
-| After 12 hours without visitors | Always there | Asleep. Select the button and wait a minute or two |
+- **Other catalogs:** search a list of about 130 public catalogs, or paste a link. If a catalog has a search, you can choose an area, days and collections.
+- **Public S3 folder:** see the image files in a public folder at Amazon and open the upload form for one.
+- **File on your computer:** check your own drone or satellite image with QGIS before you upload it. The file and the report stay on your computer.
+- **Your own map service:** turn its link into one for Tasking Manager, iD and JOSM.
+
+## The Streamlit version
+
+The [Streamlit app](https://stac-browser-wrapper.streamlit.app/) does the same work. It falls asleep after 12 hours without visitors, so start with the page. Use the app if a catalog doesn't open in the page. On 24 December 2026, 107 of 131 public catalogs opened in the page. 12 are online but don't let web pages read them, and 12 were gone or didn't answer.
 
 ## Who it is for
 
@@ -51,7 +55,7 @@ Found a problem or have an idea? [Open an issue](https://github.com/adiatmad/sta
 
 # Technical details
 
-**The page** is `index.html`, `sw.js` and the folder `web/`: plain HTML, CSS and JavaScript without a build step. The rules are in `web/find.js`. They must match `app.py`, and `tests/test_web_matches_app.py` compares both on real records. The [spec](specs/020-emergency-page/spec.md) says why there are two.
+**The page** is `index.html`, `sw.js` and the folder `web/`: plain HTML, CSS and JavaScript without a build step. The rules are in `web/find.js`, `catalogs.js`, `folder.js` and `raster.js`. They must match `app.py`, and `tests/test_web_matches_app.py` compares both. The screens are `app.js` and `tools.js`. The [first spec](specs/020-emergency-page/spec.md) says why there are two versions, and the [second](specs/021-same-features/spec.md) lists every feature and what is different.
 
 **The Streamlit app** is `app.py`. The rest of this document is about it.
 

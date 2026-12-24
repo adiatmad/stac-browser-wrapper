@@ -26,6 +26,7 @@ SPACE_EYE_LICENSE = "CC-BY-4.0"
 SPACE_EYE_PROVIDER = "SI Imaging Services"
 SPACE_EYE_PLATFORM = "satellite"
 SPACE_EYE_SENSOR = "SpaceEye-T"
+SPACE_EYE_BUCKET = "st-vvhr-opendata"
 SPACE_EYE_VERIFIED_ARCHIVE_KEY = (
     "disasters/Flood in Nepal (Disasters Charter Activation 1052), 2026/"
     "1st/ST1_20260830_043751_SEN_SSI1_001.zip"
@@ -253,6 +254,26 @@ def spaceeye_oam_prefill(
         sensor=SPACE_EYE_SENSOR,
         license=SPACE_EYE_LICENSE,
         external_id=f"spaceeye-t:{key}",
+        external_url=source_browser_url,
+    )
+
+
+def public_s3_oam_prefill(
+    *, bucket: str, key: str, object_url: str, source_browser_url: str
+) -> str:
+    """Create the handoff for a public S3 file.
+
+    Only SpaceEye-T's own bucket gets its provider and license. Other buckets
+    do not state theirs, so those fields stay empty.
+    """
+    if bucket == SPACE_EYE_BUCKET:
+        return spaceeye_oam_prefill(
+            key=key, object_url=object_url, source_browser_url=source_browser_url
+        )
+    return build_oam_prefill_url(
+        title=key.rsplit("/", 1)[-1],
+        source_url=object_url,
+        external_id=f"{bucket}:{key}",
         external_url=source_browser_url,
     )
 
@@ -668,7 +689,7 @@ def validate_local_oam_raster(
             check("WARN", "Color interpretation", f"GDAL reports {colors}; verify the band order is really RGB before declaring visual.")
         elif visual_ok and len(bands) == 4 and len(colors) > 3 and colors[3] != "alpha":
             check("WARN", "Fourth band", f"Band 4 is {colors[3]}; OAM's metadata step may sample pixels to classify the product, but its JPEG conversion path only treats band 4 as alpha when GDAL explicitly labels it alpha. This may therefore remain a lossless conversion.")
-        else:
+        elif visual_ok:
             check("PASS", "Color interpretation", "Band interpretation is consistent with the declared visual product.")
     elif product in OAM_SUPPORTED_PRODUCTS:
         check("PASS", "Native data preservation", f"{product} products retain their native {types or ['unknown']} data types and band count; no RGB/Byte coercion is applied.")
@@ -1336,9 +1357,10 @@ def extract_real_stac_url(browser_url: str) -> str:
         raw_url = browser_url.split("/external/")[-1].strip()
     else:
         raw_url = browser_url.strip()
-    real_url = unquote(raw_url)
-    if "?" in real_url:
-        real_url = real_url.split("?")[0]
+    real_url = raw_url
+    if "/external/" in browser_url:
+        # What comes after ? belongs to the STAC Browser page, not to the catalog.
+        real_url = unquote(raw_url).split("?")[0]
     parsed = urlparse(real_url)
     if not parsed.scheme:
         real_url = "https://" + real_url
@@ -1575,7 +1597,9 @@ def generate_tiff_url_from_stac(
         is_mask = "mask" in asset_key or asset_key in {"udm", "udm2"} or any("mask" in role for role in roles)
         is_visual = "visual" in roles or asset_key in {"visual", "rgb", "overview"} or "rgb" in asset_key
         is_tiff = asset_path.endswith((".tif", ".tiff")) or "geotiff" in asset_type
-        if href and is_visual and is_tiff and not is_mask:
+        # OpenAerialMap fetches the file from the web, so an s3:// address is no use.
+        is_web = urlsplit(resolve_relative_url(stac_item_url, href)).scheme in {"http", "https"}
+        if href and is_visual and is_tiff and is_web and not is_mask:
             return resolve_relative_url(stac_item_url, href), False
 
     if is_planet:
@@ -1591,7 +1615,8 @@ def generate_tiff_url_from_stac(
         asset_path = urlsplit(href).path.casefold() if href else ""
         is_mask = "mask" in asset_key or asset_key in {"udm", "udm2"} or any("mask" in role for role in roles)
         is_tiff = asset_path.endswith((".tif", ".tiff")) or "geotiff" in asset_type
-        if href and is_tiff and not is_mask:
+        is_web = urlsplit(resolve_relative_url(stac_item_url, href)).scheme in {"http", "https"}
+        if href and is_tiff and is_web and not is_mask:
             return resolve_relative_url(stac_item_url, href), False
     return None, False
 
@@ -2505,9 +2530,12 @@ else:
                 with st.expander(f"{idx}. {key.rsplit('/', 1)[-1]} · {format_bytes(obj.get('size_bytes'))}"):
                     st.code(object_url, language=None)
                     st.caption(f"S3 last modified: {obj.get('last_modified') or 'not reported'}")
-                    st.markdown(f"**Provider:** {SPACE_EYE_PROVIDER}\n\n**Platform:** {SPACE_EYE_PLATFORM}\n\n**Sensor:** {SPACE_EYE_SENSOR}\n\n**License:** {SPACE_EYE_LICENSE}")
-                    prefill = spaceeye_oam_prefill(
-                        key=key, object_url=object_url, source_browser_url=s3_results["browser_url"]
+                    if s3_results["bucket"] == SPACE_EYE_BUCKET:
+                        st.markdown(f"**Provider:** {SPACE_EYE_PROVIDER}\n\n**Platform:** {SPACE_EYE_PLATFORM}\n\n**Sensor:** {SPACE_EYE_SENSOR}\n\n**License:** {SPACE_EYE_LICENSE}")
+                    else:
+                        st.markdown("The provider and license are not known. Check them at the source and fill them in yourself.")
+                    prefill = public_s3_oam_prefill(
+                        bucket=s3_results["bucket"], key=key, object_url=object_url, source_browser_url=s3_results["browser_url"]
                     )
                     st.link_button("Prepare OAM v2 upload", prefill)
                     st.caption("The handoff uses OAM's documented source_url flow. OAM requires a valid acquisition date before submission; this app leaves it blank unless source evidence provides one. S3 LastModified is not treated as capture time.")
