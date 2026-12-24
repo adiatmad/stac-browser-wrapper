@@ -2,8 +2,10 @@
 import ast
 import csv
 import io
+import itertools
 import json
 import math
+import ntpath
 import re
 import shutil
 import subprocess
@@ -13,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 from urllib import parse
+from xml.etree import ElementTree
 
 try:
     import shapely.geometry as shapely
@@ -28,7 +31,7 @@ SAME = [39.206, -6.873, 39.252, -6.815]
 LINKS = [
     "https://browser.example.org/#/external/data.source.coop/planet/disasterdata/hurricane-melissa-2025/catalog.json",
     "https://browser.example.org/external/vantor-opendata.s3.amazonaws.com/events/A-2026/collection.json?x=1",
-    "https://source.coop/planet/disasterdata/hurricane-melissa-2025", "https://source.coop/planet/disasterdata/", PLANET,
+    "https://api.example.org/collections/a/items?limit=5&key=x", "https://source.coop/planet/disasterdata/hurricane-melissa-2025", "https://source.coop/planet/disasterdata/", PLANET,
 ]
 
 
@@ -43,6 +46,49 @@ OAM = [
 ]
 
 
+def feature(id, self_link=True, **more):
+    return {"type": "Feature", "id": id, "bbox": [0, 0, 1, 1], "properties": {"datetime": "2026-01-02T00:00:00Z"}, "assets": {"visual": {"href": f"https://a.org/{id}.tif", "type": "image/tiff; application=geotiff"}},
+            "links": [{"rel": "self", "href": f"https://a.org/items/{id}"}] if self_link else [], **more}
+
+
+API = "https://a.org/v1/"
+SEARCHES = [
+    {"url": API, "root": {"links": [{"rel": "search", "href": "search", "method": "POST"}, {"rel": "search", "href": "search"}]}, "filters": {"area": " 106.6, -6.5,107.1,-6.0", "dates": "2026-01-01T00:00:00Z/..", "collections": "a, b,,c"},
+     "page": {"type": "FeatureCollection", "features": [feature("a"), feature("b", assets={"data": {"href": "s3://bucket/b.tif"}}), feature("a")]}},
+    {"url": API, "root": {"links": [{"rel": "search", "href": "https://b.org/search", "method": "get"}]}, "filters": {"area": "1,2,3"}, "page": feature("c")},
+    {"url": API, "root": {"links": [{"rel": "search", "href": "http://a.org/search"}, {"rel": "search"}]}, "filters": {"area": "10,5,20,1"}, "page": {"type": "FeatureCollection", "license": "CC-BY-4.0", "features": [feature("d", assets={})]}},
+    {"url": API, "root": {"links": []}, "filters": {"area": "1,2,x,4"}, "page": {"type": "FeatureCollection", "features": []}},
+    {"url": API, "root": {}, "filters": {"area": "-200,2,3,4"}, "page": {"type": "FeatureCollection", "features": []}},
+    {"url": API, "root": {}, "filters": {"address": "http://a.org/search"}, "page": {"type": "FeatureCollection", "features": []}},
+]
+REGISTRY = [{"title": t, "url": u, "summary": "Floods and fires" if t == "B" else None, "access": a, "isPrivate": p, "isApi": t == "B", "updated": "2026-01-01"} for t, u, a, p in (
+    ("b2", "https://b2.org", "public", False), ("B", "https://b.org", "public", False), ("closed", "https://c.org", "protected", False), ("private", "https://p.org", "public", True),
+    ("no lock", "http://n.org", "public", False), ("", "https://e.org", "public", False), ("a", "https://a.org", "public", False))] + [None, "x"]
+FOLDERS = ["http://st-vvhr-opendata.s3-website.us-west-2.amazonaws.com/#prefix=disasters%2FFlood%20in%20Nepal%20(1052)%2C%202026%2F", "https://b.s3-website-eu-west-1.amazonaws.com", "http://b.s3-website.eu-west-1.amazonaws.com/#other=1",
+           "https://b.s3.eu-west-1.amazonaws.com/", "http://b.s3-website.eu-west-1.amazonaws.com/index.html#prefix=a", "example.org", ""]
+FILES = [{"key": k, "size": z} for k, z in (("a/It's (1) é&b.TIF", 5), ("a/MASKS/m.tif", 2048), ("a/lineage/l.tiff", 3 * 1024**3), ("a/b.zip", None), ("a/c.tif.aux.xml", 1023), ("d.tiff", 7 * 1024**4))]
+PATHS = [(r"D:\maps\village one.tif", r"D:\maps\new.tif", "4326"), ("\"C:\\it's\\a.b.TIF\"", r"C:\it's\A.B.tif", ""), (r"D:/x/../y/a.tif", r"d:\y\.\A.TIF", ""), (r"\\server\share\a.tif", r"\\server\share\b.tif", "32748"),
+         ("a.tif", r"D:\b.tif", ""), ("", "", ""), (r"D:\a.tif", r"D:\b.tif", "EPSG:4326"), (r"D:\a.tif", "b.tif", "4326"), (r"D:\folder.x\noending", r"D:\b.tif", "")]
+TEMPLATES = ["https://t.org/{z}/{x}/{y}.png", " https://t.org/{zoom}/{x}/{y}?a=1 ", "http://t.org/{z}/{x}/{y}", "https://t.org/{z}/{x}", "https://t.org/{z}/{x}/{y}/{x}", "https://{s}.t.org/{z}/{x}/{y}", "https://u:p@t.org/{z}/{x}/{y}",
+             "https://t.org/{z}/{zoom}/{x}/{y}", "https://t.org/a b/{z}/{x}/{y}", "", "t.org/{z}/{x}/{y}"]
+
+
+def reports():
+    """Many reports: every mix of file type, bands, colors, position, size and type of image."""
+    rgb, path = ["Red", "Green", "Blue"], r"D:\maps\a.tif"
+    for driver, crs, (kind, colors), place, bytes_, product in itertools.product(
+        ("GTiff", "PNG"), (None, {"wkt": "x"}, {"id": {"code": 4326}}),
+        (("Byte", rgb), ("Byte", [*rgb, "Alpha"]), ("Byte", [*rgb, "Undefined"]), ("Byte", ["Gray", "Undefined", "Undefined"]), ("UInt16", rgb), ("Float32", ["Gray"]), ("Byte", ["Palette"]), ("Other", ["Gray", "Gray"])),
+        ([1, 0.1, 0, 5, 0, -0.1], [0, 1, 0, 0, 0, 1], [0, 0, 0, 0, 0, 0], None), (None, 1000, 95 * 1024**3, 100 * 1024**3, 101 * 1024**3), ("visual", "multispectral", "elevation")):
+        big = 300_000 if bytes_ == 1000 else 1000
+        yield {"type": product, "bytes": bytes_, "path": path if driver == "GTiff" else r"D:\other.tif", "info": {
+            "driverShortName": driver, "coordinateSystem": crs, "geoTransform": place, "size": [big, big], "wgs84Extent": {"coordinates": [[1]]} if crs else None, "metadata": {"IMAGE_STRUCTURE": {"LAYOUT": "COG"} if big > 1000 else {}},
+            **({"files": ["d:/maps/x/../A.tif"]} if place else {"files": ["a.tif"]}), "bands": [{"band": i + 1, "type": kind, "colorInterpretation": c, "overviews": [1] if big > 1000 else []} for i, c in enumerate(colors)]}}
+
+
+REPORTS = list(reports())
+
+
 def load_app():
     """The functions of app.py, without starting Streamlit."""
     tree = ast.parse((ROOT / "app.py").read_text(encoding="utf-8"))
@@ -50,7 +96,7 @@ def load_app():
     for node in keep:
         if isinstance(node, ast.FunctionDef):
             node.decorator_list = []
-    names = {"re": re, "json": json, "io": io, "csv": csv, "math": math, "Any": Any, "date": date, "datetime": datetime, "timezone": timezone, "st": mock.Mock(),
+    names = {"re": re, "json": json, "io": io, "csv": csv, "math": math, "ntpath": ntpath, "ET": ElementTree, "Any": Any, "date": date, "datetime": datetime, "timezone": timezone, "st": mock.Mock(),
              "requests": mock.Mock(), **{n: getattr(parse, n) for n in ("urlparse", "unquote", "urljoin", "quote", "urlencode", "urlsplit", "urlunsplit", "parse_qsl")}}
     if shapely:
         names |= {"box": shapely.box, "shape": shapely.shape}
@@ -64,7 +110,8 @@ class SameAnswersTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = load_app()
-        run = subprocess.run(["node", str(ROOT / "tests/web/answers.mjs")], input=json.dumps({"docs": DOCS, "boxes": BOXES, "oam": OAM, "links": LINKS}), capture_output=True, text=True, encoding="utf-8")
+        zip_key = cls.app["SPACE_EYE_VERIFIED_ARCHIVE_KEY"]
+        run = subprocess.run(["node", str(ROOT / "tests/web/answers.mjs")], input=json.dumps({"docs": DOCS, "boxes": BOXES, "oam": OAM, "links": LINKS, "searches": SEARCHES, "registry": REGISTRY, "folders": FOLDERS, "files": FILES, "paths": PATHS, "reports": REPORTS, "templates": TEMPLATES, "zipKey": zip_key}), capture_output=True, text=True, encoding="utf-8")
         if run.returncode:
             raise AssertionError(run.stderr)
         cls.web = json.loads(run.stdout)
@@ -95,6 +142,65 @@ class SameAnswersTests(unittest.TestCase):
 
     def test_pasted_links(self):
         self.assertEqual(self.web["links"], [self.app["normalize_planet_disaster_browser_url"](self.app["extract_real_stac_url"](link)) for link in LINKS])
+
+    def or_refused(self, name, *args, **options):
+        try:
+            return self.app[name](*args, **options)
+        except ValueError:
+            return "refused"
+
+    def test_catalog_search(self):
+        for case, web in zip(SEARCHES, self.web["searches"]):
+            with self.subTest(case["filters"]):
+                address = self.or_refused("find_stac_search_endpoint", case["url"], case["root"])
+                self.assertEqual(web["address"], None if address == "refused" else address)
+                filters = case["filters"]
+                url = self.or_refused("build_stac_search_url", filters.get("address", "https://a.org/search?token=x"), filters.get("area", ""), filters.get("dates", ""), filters.get("collections", ""))
+                self.assertEqual(web["url"], url)
+                with mock.patch.dict(self.app, {"fetch_json": lambda url, failures=None, page=case["page"], **_: page}):
+                    images = self.app["run_crawl"]("https://a.org/search")[2]
+                keys = {"url": "item_url", "file": "image_source_url", "id": "provider_item_id", "license": "stac_license_reference"}
+                self.assertEqual([[i[k] or "" for k in keys] for i in web["images"]], [[i[k] for k in keys.values()] for i in images])
+
+    def test_list_of_catalogs(self):
+        app = self.app["parse_stac_catalog_registry"](REGISTRY)
+        self.assertEqual([(c["title"], c["url"], c["summary"], c["searchable"]) for c in self.web["registry"]], [(c["title"], c["url"], c["summary"], c["is_api"]) for c in app])
+        self.assertEqual(self.web["matching"], [c["url"] for c in self.app["filter_public_stac_catalogs"](app, "FLOOD")])
+
+    def test_folders(self):
+        for link, web in zip(FOLDERS, self.web["folders"]):
+            app = self.app["parse_s3_browser_url"](link)
+            self.assertEqual((web["bucket"], web["region"], web["prefix"]) if web else (None, None, None), app, link)
+        files, web = [{"key": f["key"], "size_bytes": f["size"]} for f in FILES], self.web["files"]
+        self.assertEqual(web["images"], [f["key"] for f in self.app["filter_tiff_objects"](files)])
+        self.assertEqual(web["all"], [f["key"] for f in self.app["filter_tiff_objects"](files, False)])
+        self.assertEqual(web["urls"], [self.app["public_s3_object_url"]("b", "r", f["key"]) for f in FILES])
+        self.assertEqual(web["sizes"], [self.app["format_bytes"](f["size"]) or "Size unknown" for f in FILES])
+        for bucket, links in zip(("st-vvhr-opendata", "other"), web["uploads"]):
+            for f, link in zip(FILES, links):
+                self.assertEqual(link, self.app["public_s3_oam_prefill"](bucket=bucket, key=f["key"], object_url=self.app["public_s3_object_url"](bucket, "r", f["key"]), source_browser_url="http://page/"))
+        self.assertEqual(self.web["zip"], self.app["build_remote_vsizip_path"]("https://b/a.zip", self.app["SPACE_EYE_VERIFIED_ARCHIVE_MEMBER"]))
+        self.assertNotIn("SpaceEye", "".join(web["uploads"][1]))
+
+    def test_commands_for_a_local_file(self):
+        for (path, output, epsg), (command, copy, _name) in zip(PATHS, self.web["paths"]):
+            with self.subTest(path):
+                app = self.or_refused("build_osgeo4w_commands", path)
+                self.assertEqual(command, app if app == "refused" else app["run_all"])
+                self.assertEqual(copy, self.or_refused("build_oam_tiff_copy_command", path, output, epsg))
+        self.assertEqual([self.web["paths"][i][2] for i in (0, 1, 8)], [r"D:\maps\village one_oam_ready.tif", r"C:\it's\a.b_oam_ready.tif", r"D:\folder.x\noending_oam_ready.tif"])
+
+    def test_check_of_a_local_file(self):
+        for case, web in zip(REPORTS, self.web["reports"], strict=True):
+            app, info = self.app["validate_local_oam_raster"](case["info"], case["type"], case["bytes"]), case["info"]
+            expected = {"guess": self.app["suggest_oam_product_type"](info), "opened": app["decodedBytes"], "same": self.app["gdal_report_matches_path"](info, case["path"]), "place": self.app["has_usable_geotransform"](info),
+                        "status": app["status"], "checks": [c["status"] for c in app["checks"]]}
+            self.assertEqual(web, expected, case)
+
+    def test_own_map_service(self):
+        for template, web in zip(TEMPLATES, self.web["templates"]):
+            app = self.or_refused("build_editor_tile_urls", template)
+            self.assertEqual(web, app if app == "refused" else list(app), template)
 
     @unittest.skipUnless(shapely, "shapely is not installed")
     def test_areas(self):

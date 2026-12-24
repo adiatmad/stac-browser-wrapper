@@ -1,7 +1,7 @@
 # Specification: a page that works on a bad connection
 
 **Created**: 2026-12-24
-**Status**: Built. Merging it means the owner agrees.
+**Status**: Live since 2026-12-24.
 **Reopens**: the frontend work that was paused on 2026-11-19 (`docs/frontend-migration-plan.md`). The owner asked for it on 2026-12-24.
 
 ## Why
@@ -26,6 +26,8 @@ People need this tool in the hours after a disaster. The Streamlit app sleeps af
 - **FR-008** It MUST NOT upload anything, and MUST NOT run code or HTML that comes from a catalog.
 
 ## Not in this page
+
+**Changed on 2026-12-24 by `specs/021-same-features/spec.md`: these parts are in the page now.**
 
 Search in other catalogs, public S3 folders, the preparation of local files, and own tile links. They stay in the Streamlit app. They are not needed in the first hours, and moving them would mean building them twice.
 

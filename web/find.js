@@ -11,8 +11,11 @@ export const LONG_LINK = 7000;
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*";
 
-const parse = url => { try { return new URL(url); } catch { return null; } };
+const parse = (url, base) => { try { return url == null ? null : new URL(url, base); } catch { return null; } };
+const listOf = value => Array.isArray(value) ? value : [];
 export const isPlanet = url => { const u = parse(url); return u?.protocol === "https:" && u.host === "data.source.coop" && u.pathname.startsWith("/planet/disasterdata/"); };
+/** The lists of all disasters. They are not a disaster themselves. */
+export const isRoot = url => url === PLANET_ROOT || url === VANTOR_ROOT;
 export const isVantor = url => { const u = parse(url); return u?.protocol === "https:" && u.host === "vantor-opendata.s3.amazonaws.com" && u.pathname.startsWith("/events/"); };
 /** Python's quote(): also escapes the five characters that encodeURIComponent leaves alone. */
 const quote = text => encodeURIComponent(text).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
@@ -33,9 +36,9 @@ export function vantorEvents(root) {
 
 function eventLinks(rootUrl, root, rels, isOwn, isEvent, nameOf) {
   const events = new Map();
-  for (const link of root?.links ?? []) {
-    if (!rels.includes(link?.rel) || !link.href) continue;
-    const url = parse(new URL(link.href, rootUrl).href);
+  for (const link of listOf(root?.links)) {
+    const url = rels.includes(link?.rel) && link.href ? parse(link.href, rootUrl) : null;
+    if (!url) continue;
     const parts = url.pathname.split("/").filter(Boolean);
     if (!isOwn(url.href) || !isEvent(parts) || events.has(url.href)) continue;
     events.set(url.href, {url: url.href, title: String(link.title || nameOf(parts.at(-2)))});
@@ -72,9 +75,12 @@ export function eventList(byProvider) {
 /** The address of the catalog behind a pasted link. */
 export function catalogUrl(pasted) {
   let url = pasted.trim();
-  if (url.includes("/external/")) url = url.split("/external/").pop();
-  try { url = decodeURIComponent(url); } catch { /* Not encoded. */ }
-  url = url.split("?")[0];
+  if (url.includes("/external/")) {
+    // What comes after ? belongs to the STAC Browser page, not to the catalog.
+    url = url.split("/external/").pop();
+    try { url = decodeURIComponent(url); } catch { /* Not encoded. */ }
+    url = url.split("?")[0];
+  }
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
   const page = url.replace(/\/$/, "").match(/^https:\/\/(?:www\.)?source\.coop\/planet\/disasterdata(?:\/([a-z0-9][a-z0-9-]*))?(?:\/catalog\.json)?$/i);
   if (page) return page[1] ? `https://data.source.coop/planet/disasterdata/${page[1]}/catalog.json` : PLANET_ROOT;
@@ -105,7 +111,7 @@ export function inherit(doc, parent = {}) {
 
 function assetsOf(item) {
   return Object.entries(item.assets ?? {}).filter(([, a]) => a?.href).map(([key, a]) => {
-    const path = parse(new URL(a.href, "https://x/").href)?.pathname.toLowerCase() ?? "";
+    const path = parse(a.href, "https://x/")?.pathname.toLowerCase() ?? "";
     const name = key.toLowerCase(), type = String(a.type ?? "").toLowerCase(), roles = (a.roles ?? []).map(r => String(r).toLowerCase());
     return {href: a.href, name, type, roles, path,
       mask: name.includes("mask") || ["udm", "udm2"].includes(name) || roles.some(r => r.includes("mask")),
@@ -116,7 +122,8 @@ function assetsOf(item) {
 
 /** The image file that people can look at. Never a mask, and for Planet never the scientific bands. */
 export function imageFile(url, item, context = {}) {
-  const files = assetsOf(item).filter(a => a.tiff && !a.mask);
+  // OpenAerialMap fetches the file from the web, so an s3:// address is no use.
+  const files = assetsOf(item).filter(a => a.tiff && !a.mask && /^https?:$/.test(parse(a.href, url)?.protocol));
   const planet = isPlanet(url) || (context.providers ?? []).some(p => String(p?.name ?? "").toLowerCase().includes("planet"));
   const file = files.find(a => a.visual) ?? (planet ? null : files[0]);
   return file ? new URL(file.href, url).href : null;
@@ -124,8 +131,8 @@ export function imageFile(url, item, context = {}) {
 
 function preview(url, item) {
   const a = assetsOf(item).find(a => (a.roles.includes("thumbnail") || a.name.includes("thumbnail")) && (a.type.startsWith("image/") || /\.(jpe?g|png|webp)$/.test(a.path)));
-  const href = a && new URL(a.href, url).href;
-  return href?.startsWith("https://") ? href : null;
+  const found = a && parse(a.href, url);
+  return found?.protocol === "https:" ? found.href : null;
 }
 
 function phaseOf(url, file, context, title) {
@@ -146,43 +153,61 @@ export function describeImage(url, item, parent = {}) {
   const sensor = instruments ? [instruments].flat().join(", ") : made && vehicle ? `${titleCase(made)} ${vehicle}` : titleCase(made) || String(vehicle) || "Satellite Sensor";
   const named = [props.providers, item.providers, context.providers].find(filled)?.[0]?.name, host = parse(url)?.host ?? "";
   const provider = isVantor(url) ? "Vantor" : named || (host.includes("vantor") ? "Vantor" : host.includes("maxar") ? "Maxar" : isPlanet(url) ? "Planet Labs PBC" : host || "Unknown");
-  const title = props.title || item.id || "";
+  const title = String(props.title || item.id || "");
   return {
-    url, file, title, sensor, provider, preview: preview(url, item), id: item.id ?? "", datetime: props.datetime ?? "",
+    url, file, title, sensor, provider, preview: preview(url, item), id: String(item.id ?? ""), datetime: props.datetime ?? "",
     phase: phaseOf(url, file, context, title), cloud: props["eo:cloud_cover"], bbox: box(item.bbox), geometry: item.geometry ?? null,
     license: item.license || props.license || context.license || (isPlanet(url) || isVantor(url) ? "CC-BY-NC-4.0" : ""),
   };
 }
 
-/** Loads all images of an event. Catalogs and images load side by side, but keep the order of the catalog. */
-export async function loadImages(url, getJson, progress = () => {}) {
+/**
+ * Loads the images of a catalog or of a search. Parts load side by side, but keep the order of the catalog.
+ * most: how many images, and how many catalogs inside the catalog. more: there are more than that. closed: the next part needs a way of asking that a link can't do.
+ */
+export async function loadImages(url, getJson, progress = () => {}, most = MAX_IMAGES) {
   const failed = [], seen = new Set([url]);
+  let more = false, closed = false, catalogs = 0, pages = 0, count = 0;
   const get = async address => { try { return await getJson(address); } catch (error) { failed.push({url: address, error: error.message}); return null; } };
+  const describe = (address, item, context) => { try { return describeImage(address, item, context); } catch { failed.push({url: address, error: "This image has an unknown format."}); return null; } };
   const root = await get(url);
   if (!root) return {images: [], failed, more: false};
-  if (root.type === "Feature") return {images: [describeImage(url, root)], failed, more: false};
+  if (root.type === "Feature") return {images: [describe(url, root)].filter(Boolean), failed, more: false};
 
+  /** Images as they are ({image}), or as the address where they are ({url, context}). */
   const walk = async (address, doc, parent) => {
     if (!doc) return [];
-    const context = inherit(doc, parent);
-    const parts = (doc.links ?? []).map(link => {
-      if (!["item", "child", "collection"].includes(link?.rel) || !link.href) return [];
-      const next = new URL(link.href, address).href;
-      if (seen.has(next)) return [];
+    const context = inherit(doc, parent), isList = doc.type === "FeatureCollection";
+    const inside = (isList ? listOf(doc.features) : []).map(feature => {
+      const self = parse(listOf(feature?.links).find(l => l?.rel === "self")?.href, address)?.href;
+      if (self && seen.has(self)) return null;
+      if (self) seen.add(self);
+      count++;
+      return feature && {image: describe(self ?? address, feature, context)};
+    }).filter(Boolean);
+    if (isList) pages++;
+    const parts = listOf(doc.links).map(link => {
+      const next = ["item", "child", "collection", "next"].includes(link?.rel) && link.href ? parse(link.href, address)?.href : null;
+      if (!next || seen.has(next) || isList && link.rel === "item") return [];
+      if (link.rel === "next" && String(link.method || "GET").toUpperCase() !== "GET") { closed = true; return []; }
+      if (link.rel === "next" ? pages >= most / 25 || count >= most : link.rel !== "item" && catalogs >= most) { more = true; return []; }
       seen.add(next);
-      return link.rel === "item" ? [{url: next, context}] : get(next).then(child => walk(next, child, context));
+      if (link.rel === "item") return [{url: next, context}];
+      if (link.rel !== "next") catalogs++;
+      return get(next).then(child => walk(next, child, context));
     });
-    return (await Promise.all(parts)).flat();
+    return [...inside, ...(await Promise.all(parts)).flat()];
   };
-  const found = await walk(url, root, {}), wanted = found.slice(0, MAX_IMAGES);
+  const found = await walk(url, root, {}), wanted = found.slice(0, most);
   let done = 0;
   progress(0, wanted.length);
-  const images = await Promise.all(wanted.map(async ({url: address, context}) => {
+  const images = await Promise.all(wanted.map(async ({image, url: address, context}) => {
+    if (!address) return image;
     const item = await get(address);
     progress(++done, wanted.length);
-    return item && describeImage(address, item, context);
+    return item && describe(address, item, context);
   }));
-  return {images: images.filter(Boolean), failed, more: found.length > MAX_IMAGES};
+  return {images: images.filter(Boolean), failed, more: more || found.length > most, closed: closed && found.length <= most};
 }
 
 // ---------- Links to other tools ----------
@@ -193,13 +218,14 @@ export function uploadTitle(image) {
   return image.phase ? `[${image.phase}] ${image.title.replace(/^\[(?:PRE|POST)\]\s*/i, "")}` : image.title;
 }
 
-/** The upload form of OpenAerialMap with the details filled in. */
+/** The upload form of OpenAerialMap with these fields filled in. Empty fields stay out. */
+export const uploadAddress = fields => OAM_UPLOAD + "#" + Object.entries({...fields, license: LICENSES[fields.license]}).filter(([, v]) => v).map(([k, v]) => `${k}=${quote(v)}`).join("&");
+
 export function uploadLink(image) {
-  const fields = {
-    title: uploadTitle(image), source_url: image.file, provider: image.provider, platform: "Satellite", license: LICENSES[image.license], sensor: image.sensor,
+  return uploadAddress({
+    title: uploadTitle(image), source_url: image.file, provider: image.provider, platform: "Satellite", license: image.license, sensor: image.sensor,
     acquisition_start: image.datetime, acquisition_end: image.datetime, external_id: image.id, external_url: image.url,
-  };
-  return OAM_UPLOAD + "#" + Object.entries(fields).filter(([, v]) => v).map(([k, v]) => `${k}=${quote(v)}`).join("&");
+  });
 }
 
 /** Links that show the images behind the map in Tasking Manager, iD and JOSM. null when HOT has no map service for them. */
@@ -209,6 +235,14 @@ export function mapLinks(images) {
   const base = planet ? "https://tiles.imagery.hotosm.org/raster/collections/planet-opendata" : "https://api.imagery.hotosm.org/raster/collections/vantor-opendata";
   const query = `ids=${images.map(i => quote(i.id)).join(",")}&assets=visual${vantor ? "&nodata=0" : ""}`;
   return {web: `${base}/tiles/WebMercatorQuad/{z}/{x}/{y}?${query}`, josm: `tms:${base}/tiles/WebMercatorQuad/{zoom}/{x}/{y}?${query}`};
+}
+
+/** The same two links for a map service that the person already has. */
+export function ownMapLinks(template) {
+  const text = template.trim(), url = parse(text), marks = [...text.matchAll(/\{([^{}]+)\}/g)].map(m => m[1]), times = name => marks.filter(m => m === name).length;
+  if (url?.protocol !== "https:" || !url.host || url.username || url.password || /\s/.test(text)) throw new Error("The link must start with https:// and have no spaces.");
+  if (times("x") !== 1 || times("y") !== 1 || times("z") + times("zoom") !== 1 || marks.length !== 3) throw new Error("The link needs {z}, {x} and {y}, each one time, and nothing else in braces.");
+  return {web: text.replace("{zoom}", "{z}"), josm: "tms:" + text.replace("{z}", "{zoom}")};
 }
 
 /** The images that HOT's map service really has. It doesn't have every Planet image. */

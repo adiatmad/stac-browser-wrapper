@@ -1,7 +1,7 @@
 // Keeps this page and the lists of images that you opened. If the connection drops, you see the last copy.
 const KEEP = "copy-1", CATALOGS = ["data.source.coop", "vantor-opendata.s3.amazonaws.com"];
 
-addEventListener("install", event => event.waitUntil(caches.open(KEEP).then(cache => cache.addAll(["./", "web/app.js", "web/find.js", "web/style.css", "web/leaflet/leaflet.js", "web/leaflet/leaflet.css"])).then(() => skipWaiting())));
+addEventListener("install", event => event.waitUntil(caches.open(KEEP).then(cache => cache.addAll(["./", "web/app.js", "web/find.js", "web/ui.js", "web/tools.js", "web/catalogs.js", "web/folder.js", "web/raster.js", "web/style.css", "web/leaflet/leaflet.js", "web/leaflet/leaflet.css"])).then(() => skipWaiting())));
 addEventListener("activate", event => event.waitUntil(clients.claim()));
 
 addEventListener("fetch", event => {
