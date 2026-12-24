@@ -859,19 +859,16 @@ def build_oam_phase_title(
 
 
 def get_item_phase(entry: dict) -> str:
-    phase = str(entry.get("phase", "")).strip().lower()
-    if phase == "pre":
-        return "PRE"
-    elif phase == "post":
-        return "POST"
-
-    title = str(entry.get("title", "")).upper()
-    if "[PRE]" in title or " PRE " in title or title.startswith("PRE"):
-        return "PRE"
-    elif "[POST]" in title or " POST " in title or title.startswith("POST"):
-        return "POST"
-
-    return "OTHER"
+    """The phase in the list. It follows the same order as the upload title, so they never disagree."""
+    url_phase = get_url_event_phase(entry.get("item_url"), entry.get("image_source_url"))
+    if url_phase != "OTHER":
+        return url_phase
+    phase = str(entry.get("phase") or "").strip().upper()
+    if phase in {"PRE", "POST"}:
+        return phase
+    # Only the mark in brackets counts. "Preston floods" is a place, not a phase.
+    mark = re.search(r"\[(PRE|POST)\]", str(entry.get("title", "")).upper())
+    return mark.group(1) if mark else "OTHER"
 
 # ---------- OAM Duplicate Check Helpers ----------
 def generate_oam_map_link(oam_id: str) -> str:

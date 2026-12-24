@@ -88,6 +88,7 @@ class SameAnswersTests(unittest.TestCase):
             self.assertEqual(web["upload"], self.app["build_oam_prefill_url"](
                 title=title, source_url=meta["image_source_url"], provider=meta["provider"], platform=meta["platform"], sensor=meta["sensor"], license=meta["stac_license_reference"],
                 acquisition_start=meta["raw_datetime"], acquisition_end=meta["raw_datetime"], external_id=meta["provider_item_id"], external_url=meta["item_url"]))
+            self.assertEqual(web["phase"] or "OTHER", self.app["get_item_phase"](meta))
             planet = "planet" in meta["item_url"]
             tiles = self.app["build_hot_mosaic_tile_urls"]("planet-opendata" if planet else "vantor-opendata", [meta, meta], **({"tile_host": "tiles.imagery.hotosm.org"} if planet else {"nodata": "0"}))
             self.assertEqual((web["map"]["web"], web["map"]["josm"]), tiles)

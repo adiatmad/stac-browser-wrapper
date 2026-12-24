@@ -33,6 +33,7 @@ def load_helpers():
         "build_oam_prefill_url",
         "get_url_event_phase",
         "build_oam_phase_title",
+        "get_item_phase",
         "normalize_planet_disaster_browser_url",
         "build_editor_tile_urls",
         "parse_planet_disaster_events",
@@ -106,6 +107,16 @@ class STACDiscoveryTests(unittest.TestCase):
             build_title(title, item_url="https://example.org/imagery/scene.tif"),
             title,
         )
+
+    def test_the_list_and_the_upload_title_agree_on_before_and_after(self):
+        phase_of, build_title = self.helpers["get_item_phase"], self.helpers["build_oam_phase_title"]
+        for title in ("Preston floods", "Preliminary mosaic", "Post Falls, Idaho", "Postojna landslide"):
+            self.assertEqual(phase_of({"title": title, "phase": ""}), "OTHER", title)
+        self.assertEqual(phase_of({"title": "[PRE] WorldView image"}), "PRE")
+        for entry in ({"title": "Scene 1", "phase": "PRE", "item_url": "https://example.org/event/post-event/items/1.json"},
+                      {"title": "Scene 1", "phase": "", "image_source_url": "https://example.org/event/pre-event/1.tif"}):
+            title = build_title(entry["title"], item_url=entry.get("item_url"), source_url=entry.get("image_source_url"), phase=entry["phase"])
+            self.assertIn(f"[{phase_of(entry)}]", title)
 
     def test_fetch_json_retries_read_timeouts_before_succeeding(self):
         fetch = self.__class__.fetch_json

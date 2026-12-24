@@ -71,7 +71,7 @@ const wantedEvent = () => { const url = new URLSearchParams(location.hash.slice(
 
 async function openEvent() {
   const url = wantedEvent(), mine = ++run;
-  images = []; results = new Map(); shown = PAGE; phase = ""; area = null; saved = null;
+  images = []; results = new Map(); shown = PAGE; phase = ""; area = null; saved = null; linksFor = "";
   $("results").hidden = true;
   $("status").replaceChildren();
   $("event").value = [...$("event").options].some(o => o.value === url) ? url : "";
@@ -162,13 +162,14 @@ function state(image) {
 
 const repaint = image => $(`image-${images.indexOf(image)}`)?.querySelector(".state").replaceChildren(...[state(image)].flat().filter(Boolean));
 
+// Holds the images, not their addresses: an event that is opened again has new images, and they need their own answer.
 const checking = new Set();
 /** Looks for the images on OpenAerialMap without a click. */
 function check(list) {
   for (const image of list) {
-    if (results.has(image.url) || checking.has(image.url)) continue;
-    checking.add(image.url);
-    find.findOnOam(image, getJson).then(result => { checking.delete(image.url); if (images.includes(image)) { results.set(image.url, result); repaint(image); } });
+    if (results.has(image.url) || checking.has(image)) continue;
+    checking.add(image);
+    find.findOnOam(image, getJson).then(result => { checking.delete(image); if (images.includes(image)) { results.set(image.url, result); repaint(image); } });
   }
 }
 
