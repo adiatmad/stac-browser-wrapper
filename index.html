@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<!-- Only the scripts of this site may run. Catalogs and pictures come from many addresses, all with https. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Disaster images for OpenAerialMap</title>
+<meta name="description" content="Find satellite images after a disaster and open the OpenAerialMap upload form with the details filled in.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="web/style.css">
+<script type="module" src="web/app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Find disaster images for OpenAerialMap</h1>
+  <p>Choose a disaster, look at the satellite images, then open the upload form with the details filled in. Nothing is uploaded until you submit that form.</p>
+</header>
+<main>
+  <section aria-label="Choose a disaster">
+    <label for="event">Disaster</label>
+    <select id="event" disabled><option value="">Loading the list</option></select>
+    <div id="event-problem"></div>
+    <details>
+      <summary>It’s not in the list</summary>
+      <form id="paste">
+        <label for="link">Link to a STAC catalog or image</label>
+        <div class="row"><input id="link" type="text" inputmode="url" autocomplete="off" placeholder="https://example.org/catalog.json" required aria-describedby="link-problem"><button>Open</button></div>
+        <p id="link-problem" class="problem" role="alert"></p>
+      </form>
+    </details>
+  </section>
+  <p id="status" role="status"></p>
+  <section id="results" hidden aria-labelledby="count">
+    <h2 id="count" tabindex="-1"></h2>
+    <div id="notes"></div>
+    <div id="controls"></div>
+    <div id="map" hidden></div>
+    <ul id="images"></ul>
+    <div id="more" class="row"></div>
+    <section id="links" aria-labelledby="links-title">
+      <h2 id="links-title">See these images behind your map</h2>
+      <p>For Tasking Manager, iD and JOSM. The links follow what you choose above, for example only the images from after the disaster.</p>
+      <div id="map-links"></div>
+    </section>
+  </section>
+  <noscript><p class="problem">This page needs JavaScript. Please turn it on, or use the <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a>.</p></noscript>
+</main>
+<footer>
+  <p>Planet and Vantor share these images with the license CC BY-NC 4.0: name the owner, no commercial use. Planet <a href="https://source.coop/planet/disasterdata#openstreetmap-waiver">allows tracing for OpenStreetMap</a>. For Vantor images, check their terms first.</p>
+  <p>Search in other catalogs, open a public S3 folder or prepare a file from your computer: use the <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a>. <a href="https://github.com/adiatmad/stac-browser-wrapper">Code and questions on GitHub</a></p>
+</footer>
+</body>
+</html>

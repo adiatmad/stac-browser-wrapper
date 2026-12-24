@@ -2,9 +2,7 @@
 
 **Find satellite images after a disaster and get them ready for [OpenAerialMap](https://openaerialmap.org/), without copying details by hand.**
 
-**[Open the app](https://stac-browser-wrapper.streamlit.app/)** in your browser. There is nothing to install and no account.
-
-![Start screen of the tool, where you choose a disaster](docs/images/stac-to-oam-start-screen.png)
+**[Open the page](https://adiatmad.github.io/stac-browser-wrapper/)** in your browser. There is nothing to install and no account.
 
 ## Why I made this
 
@@ -21,6 +19,24 @@ You can also copy a link that shows the images behind your map in Tasking Manage
 
 You always make the final decision. The tool never uploads or publishes anything by itself.
 
+## On a bad connection
+
+The page is small and has no server of its own, so it can't fall asleep. Your browser gets the images directly from Planet and Vantor.
+
+- If one of them doesn't answer, you still see the other.
+- If your connection drops, you see the list that your device saved last, with its date.
+- You can switch the pictures off. One can be 0.4 MB.
+- The address contains the disaster, so you can send it to your team.
+
+If Planet's or Vantor's own server is down, this page can't help.
+
+## Two versions
+
+| | [Page](https://adiatmad.github.io/stac-browser-wrapper/) | [Streamlit app](https://stac-browser-wrapper.streamlit.app/) |
+|---|---|---|
+| Use it for | Disasters from Planet and Vantor | Other catalogs, public S3 folders, files on your computer, your own tile links |
+| After 12 hours without visitors | Always there | Asleep. Select the button and wait a minute or two |
+
 ## Who it is for
 
 Mappers, disaster response teams and anyone who wants to share open imagery faster. To run it on your own computer instead, you need Python and two commands. See [Run](#run).
@@ -35,7 +51,9 @@ Found a problem or have an idea? [Open an issue](https://github.com/adiatmad/sta
 
 # Technical details
 
-A Streamlit application for working with STAC imagery metadata and preparing information for HOT OpenAerialMap (OAM) workflows.
+**The page** is `index.html`, `sw.js` and the folder `web/`: plain HTML, CSS and JavaScript without a build step. The rules are in `web/find.js`. They must match `app.py`, and `tests/test_web_matches_app.py` compares both on real records. The [spec](specs/020-emergency-page/spec.md) says why there are two.
+
+**The Streamlit app** is `app.py`. The rest of this document is about it.
 
 ## Disaster Data event catalogs (Planet and Vantor)
 
@@ -76,6 +94,7 @@ Python and the packages listed in requirements.txt. The automated tests use Pyth
 To run the tests:
 
     python -m unittest discover -s tests -p "test_*.py"
+    node --test tests/web/find.test.mjs
 
 ## OpenAerialMap compatibility
 
