@@ -43,5 +43,21 @@ It does not test every item asset, every pagination link, authentication, POST-o
 - If a required imagery API fails, stop before M1/M2 integration and decide whether the product scope should be narrowed or a separately reviewed backend is justified.
 - Keep deterministic CI tests mocked; never make live external API availability a CI gate.
 
-## Current status
-**Not yet executed in a real browser.** The GitHub connector can inspect and modify repository files, but it does not provide a browser session with the actual GitHub Pages origin. A result must not be fabricated from server-side checks or assumed CORS headers.
+## Result
+
+Tested on 2026-12-24 in a real browser, on a page of `https://adiatmad.github.io`, from Indonesia.
+
+| Address | Access | Time |
+|---|---|---|
+| Planet: `data.source.coop/planet/disasterdata/catalog.json` | Yes | 1.3 s |
+| Vantor: `vantor-opendata.s3.amazonaws.com/events/catalog.json` | Yes | 1.0 s |
+| OpenAerialMap: `api.imagery.hotosm.org/stac/collections/openaerialmap/items` | Yes | 1.0 s |
+| HOT image search: `api.imagery.hotosm.org/stac/search` | Yes | 0.3 s |
+| List of public catalogs on `raw.githubusercontent.com` | Yes | 0.5 s |
+| SpaceEye-T: `st-vvhr-opendata.s3.us-west-2.amazonaws.com` | Yes | 0.8 s |
+| Uploader ID lookup: `upload.imagery.hotosm.org/api/v1/uploads/lookup` | **No** | |
+| Planet's web page: `source.coop/planet/disasterdata/` | **No** | |
+
+A whole event with all its images: Planet, Tanzania (14 images) in 3.7 s. Vantor, Indonesia (48 images) in 4.7 s.
+
+**Decision:** direct access is good enough. See `specs/020-emergency-page/spec.md`.

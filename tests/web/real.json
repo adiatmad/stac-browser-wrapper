@@ -1,0 +1,314 @@
+{
+ "https://data.source.coop/planet/disasterdata/catalog.json": {
+  "type": "Catalog",
+  "links": [
+   {
+    "rel": "root",
+    "href": "./catalog.json"
+   },
+   {
+    "rel": "child",
+    "href": "./tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+    "title": "Planet Crisis Response — Floods, Dar es Salaam, Tanzania (December 2026)"
+   },
+   {
+    "rel": "child",
+    "href": "./maldives-cyclone-kaani-2026-12-11/catalog.json",
+    "title": "Planet Crisis Response — Cyclone Kaani, Maldives (December 2026)"
+   },
+   {
+    "rel": "child",
+    "href": "./usa-siloam-springs-tornado-2026-12-06/catalog.json",
+    "title": "Planet Crisis Response — Tornado, Siloam Springs, Arkansas (2026)"
+   },
+   {
+    "rel": "child",
+    "href": "./ecuador-peru-coast-floods-2026-11/catalog.json",
+    "title": "Planet Crisis Response — Floods, Ecuador–Peru Coast (November 2026)"
+   },
+   {
+    "rel": "child",
+    "href": "./galapagos-santa-cruz-floods-2026-10-30/catalog.json",
+    "title": "Planet Crisis Response — Floods, Santa Cruz Island, Galápagos, Ecuador (October 2026)"
+   },
+   {
+    "rel": "child",
+    "href": "./gironde-wildfire-2026/catalog.json",
+    "title": "Planet Crisis Response — Gironde/Landes Wildfire, France (2026)"
+   },
+   {
+    "rel": "child",
+    "href": "./hurricane-melissa-2025/catalog.json",
+    "title": "Planet Crisis Response — Hurricane Melissa, Jamaica (2025)"
+   }
+  ]
+ },
+ "https://vantor-opendata.s3.amazonaws.com/events/catalog.json": {
+  "type": "Catalog",
+  "links": [
+   {
+    "rel": "child",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Tibet-Earthquake-Oct-2026/collection.json"
+   },
+   {
+    "rel": "child",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Mexico-Hurricane-Simon-Oct-2026/collection.json"
+   },
+   {
+    "rel": "child",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/collection.json"
+   },
+   {
+    "rel": "child",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Bordeaux-France-Wildfire-July-2026/collection.json"
+   },
+   {
+    "rel": "child",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Typhoon-Gezani-Feb-2026/collection.json"
+   },
+   {
+    "rel": "child",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json"
+   }
+  ]
+ },
+ "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json": {
+  "type": "Catalog",
+  "id": "tanzania-dar-es-salaam-floods-2026-12-15",
+  "description": "Heavy rain linked to El Niño has flooded large parts of Dar es Salaam. Post-event and pre-event imagery.",
+  "links": [
+   {
+    "rel": "root",
+    "href": "../catalog.json"
+   },
+   {
+    "rel": "child",
+    "href": "./post-event/catalog.json"
+   }
+  ]
+ },
+ "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/post-event/catalog.json": {
+  "type": "Catalog",
+  "id": "post-event",
+  "title": "Post-event imagery",
+  "links": [
+   {
+    "rel": "child",
+    "href": "./pelican-2026-12-16/collection.json"
+   }
+  ]
+ },
+ "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/post-event/pelican-2026-12-16/collection.json": {
+  "type": "Collection",
+  "id": "post-event-pelican-2026-12-16",
+  "license": "CC-BY-NC-4.0",
+  "title": "Tabata, Vingunguti and Kiwalani on the peak day, 16 Dec (Pelican) — Post-event Imagery",
+  "providers": [
+   {
+    "name": "Planet Labs PBC"
+   },
+   {
+    "name": "Planet Crisis Response Program"
+   }
+  ],
+  "links": [
+   {
+    "rel": "item",
+    "href": "./items/20261216_085605_80_3013/20261216_085605_80_3013.json"
+   }
+  ]
+ },
+ "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/post-event/pelican-2026-12-16/items/20261216_085605_80_3013/20261216_085605_80_3013.json": {
+  "type": "Feature",
+  "id": "20261216_085605_80_3013",
+  "bbox": [
+   39.20561828280006,
+   -6.872961548316207,
+   39.25187910516371,
+   -6.806808117993279
+  ],
+  "geometry": {
+   "type": "Polygon",
+   "coordinates": [
+    [
+     [
+      39.25187910516371,
+      -6.852297898504762
+     ],
+     [
+      39.25187910516371,
+      -6.872961548316207
+     ],
+     [
+      39.206646399879524,
+      -6.872961548316207
+     ],
+     [
+      39.206646399879524,
+      -6.841478857476432
+     ],
+     [
+      39.20561828280006,
+      -6.841478857476432
+     ],
+     [
+      39.20561828280006,
+      -6.815875603316306
+     ],
+     [
+      39.22060098997777,
+      -6.806808117993279
+     ],
+     [
+      39.25187910516371,
+      -6.852297898504762
+     ]
+    ]
+   ]
+  },
+  "properties": {
+   "constellation": "pelican",
+   "datetime": "2026-12-16T08:56:05.820692Z",
+   "eo:cloud_cover": 37,
+   "platform": "3013"
+  },
+  "collection": "post-event-pelican-2026-12-16",
+  "assets": {
+   "pansharpened": {
+    "href": "./20261216_085605_80_3013_pansharpened.tif",
+    "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+    "roles": [
+     "data"
+    ]
+   },
+   "thumbnail": {
+    "href": "./20261216_085605_80_3013_thumbnail.png",
+    "type": "image/png",
+    "roles": [
+     "thumbnail"
+    ]
+   },
+   "udm2": {
+    "href": "./20261216_085605_80_3013_udm2.tif",
+    "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+    "roles": [
+     "data",
+     "snow-ice",
+     "cloud",
+     "cloud-shadow"
+    ]
+   },
+   "visual": {
+    "href": "./20261216_085605_80_3013_visual.tif",
+    "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+    "roles": [
+     "data",
+     "visual"
+    ]
+   }
+  },
+  "links": [
+   {
+    "rel": "collection",
+    "href": "../../collection.json"
+   }
+  ]
+ },
+ "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/collection.json": {
+  "type": "Collection",
+  "id": "Indonesia-Earthquakes-Aug-2026",
+  "title": "Indonesia-Earthquakes-Aug-2026",
+  "license": "CC-BY-NC-4.0",
+  "description": "A M7.7 earthquake centered north of the island of Flores in Indonesia struck on Aug 15th.",
+  "links": [
+   {
+    "rel": "item",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/103001011748BA00.json"
+   }
+  ]
+ },
+ "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/103001011748BA00.json": {
+  "type": "Feature",
+  "id": "103001011748BA00",
+  "license": "CC-BY-NC-4.0",
+  "bbox": [
+   120.62831016753579,
+   -8.934908627550366,
+   120.82564767358463,
+   -8.250787540582389
+  ],
+  "geometry": {
+   "type": "Polygon",
+   "coordinates": [
+    [
+     [
+      120.82293050515034,
+      -8.250787540582389
+     ],
+     [
+      120.82397,
+      -8.57157
+     ],
+     [
+      120.82218,
+      -8.69015
+     ],
+     [
+      120.82024349945472,
+      -8.934908627550366
+     ],
+     [
+      120.63100655856077,
+      -8.934908627550366
+     ],
+     [
+      120.6343,
+      -8.641
+     ],
+     [
+      120.63055,
+      -8.3923
+     ],
+     [
+      120.62873823456728,
+      -8.250787540582389
+     ],
+     [
+      120.82293050515034,
+      -8.250787540582389
+     ]
+    ]
+   ]
+  },
+  "properties": {
+   "constellation": "maxar",
+   "datetime": "2025-08-11T02:04:52.242886Z",
+   "eo:cloud_cover": 2,
+   "phase": "pre",
+   "title": "[PRE] Vantor WV02 Image 103001011748BA00",
+   "vehicle_name": "WV02"
+  },
+  "assets": {
+   "thumbnail": {
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/103001011748BA00.jpg",
+    "type": "image/jpeg",
+    "roles": [
+     "thumbnail"
+    ]
+   },
+   "visual": {
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/103001011748BA00.tif",
+    "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+    "roles": [
+     "visual"
+    ]
+   }
+  },
+  "links": [
+   {
+    "rel": "collection",
+    "href": "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/collection.json"
+   }
+  ]
+ }
+}
