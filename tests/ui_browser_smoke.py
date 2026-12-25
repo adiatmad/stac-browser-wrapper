@@ -89,7 +89,12 @@ def exercise_stac_discovery(page) -> None:
         if catalog_select.count():
             catalog_select.click()
             option = page.get_by_role("option", name="OpenAerialMap Example")
-            if option.count():
+            try:
+                option.wait_for(timeout=10_000)
+            except PlaywrightTimeoutError:
+                # An open menu hides the rest of the page from the next steps.
+                page.keyboard.press("Escape")
+            else:
                 option.click()
                 page.get_by_role("button", name="Use selected catalog").click()
                 wait_for_streamlit_idle(page)
