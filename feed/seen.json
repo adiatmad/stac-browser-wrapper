@@ -1,1 +1,191 @@
-[]
+[
+ {
+  "url": "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
+  "label": "Floods, Dar es Salaam, Tanzania (Dec 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "14 images: 8 before, 6 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/maldives-cyclone-kaani-2026-12-11/catalog.json",
+  "label": "Cyclone Kaani, Maldives (Dec 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "31 images: 24 before, 7 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/paraguay-floods-2026-12-11/catalog.json",
+  "label": "Floods, Paraguay (Dec 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "10 images: 6 before, 4 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/usa-siloam-springs-tornado-2026-12-06/catalog.json",
+  "label": "Tornado, Siloam Springs, Arkansas (Dec 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "5 images: 2 before, 3 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/south-africa-de-hoop-wildfire-2026-11-19/catalog.json",
+  "label": "Wildfire, De Hoop Nature Reserve, South Africa (Nov 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "24 images: 5 before, 19 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/ecuador-peru-coast-floods-2026-11/catalog.json",
+  "label": "Floods, Ecuador–Peru Coast (Nov 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "31 images: 3 before, 28 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/galapagos-santa-cruz-floods-2026-10-30/catalog.json",
+  "label": "Floods, Santa Cruz Island, Galápagos, Ecuador (Oct 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "4 images: 1 before, 3 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/bhutan-shintaphu-glof-2026-10-29/catalog.json",
+  "label": "Glacial Lake Outburst Flood, Sintaphu Lake, Gasa, Bhutan (Oct 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "17 images: 3 before, 14 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/panama-earthquake-2026-10-09/catalog.json",
+  "label": "Panama Earthquake (Oct 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "109 images: 80 before, 29 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Tibet-Earthquake-Oct-2026/collection.json",
+  "label": "Tibet Earthquake (Oct 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "6 images: 1 before, 5 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Mexico-Hurricane-Simon-Oct-2026/collection.json",
+  "label": "Mexico Hurricane Simon (Oct 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "31 images: 31 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/nepal-flash-flood-2026-08-26/catalog.json",
+  "label": "Bhote Koshi–Trishuli Outburst Flood, Nepal (Aug 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "57 images: 5 before, 52 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/colombia-earthquake-2026-08-10/catalog.json",
+  "label": "Colombia Earthquake (Aug 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "164 images: 93 before, 71 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Nepal-Flooding-Aug-2026/collection.json",
+  "label": "Nepal Flooding (Aug 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "33 images: 4 before, 29 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Indonesia-Earthquakes-Aug-2026/collection.json",
+  "label": "Indonesia Earthquakes (Aug 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "48 images: 6 before, 42 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Colombia-Earthquake-Aug-2026/collection.json",
+  "label": "Colombia Earthquake (Aug 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "23 images: 4 before, 19 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Spokane-Washington-Wildfire-Aug-2026/collection.json",
+  "label": "Spokane Washington Wildfire (Aug 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "9 images: 2 before, 7 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Bordeaux-France-Wildfire-July-2026/collection.json",
+  "label": "Bordeaux France Wildfire (Jul 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "8 images: 5 before, 3 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Marianas-Typhoon-Bavi-Jul-2026/collection.json",
+  "label": "Marianas Typhoon Bavi (Jul 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "6 images: 6 before",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/venezuela-earthquake-2026-06-24/catalog.json",
+  "label": "Venezuela Earthquake (Jun 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "58 images: 41 before, 17 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/philippines-earthquake-2026-06-08/catalog.json",
+  "label": "Philippines Earthquake (Jun 2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "5 images: 5 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Venezuela-Earthquake-Jun-2026/collection.json",
+  "label": "Venezuela Earthquake (Jun 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "48 images: 10 before, 38 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json",
+  "label": "DRC Ebola (May 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "27 images: 18 before, 9 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Typhoon-Gezani-Feb-2026/collection.json",
+  "label": "Typhoon Gezani (Feb 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "8 images: 5 before, 3 after",
+  "first": true
+ },
+ {
+  "url": "https://vantor-opendata.s3.amazonaws.com/events/Spain-Portugal-Flooding-Feb-2026/collection.json",
+  "label": "Spain Portugal Flooding (Feb 2026) · Vantor",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "1 image: 1 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/gironde-wildfire-2026/catalog.json",
+  "label": "Gironde/Landes Wildfire, France (2026) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "19 images: 8 before, 11 after",
+  "first": true
+ },
+ {
+  "url": "https://data.source.coop/planet/disasterdata/hurricane-melissa-2025/catalog.json",
+  "label": "Hurricane Melissa, Jamaica (2025) · Planet",
+  "since": "2026-12-25T11:12:00.372Z",
+  "text": "62 images: 41 before, 21 after",
+  "first": true
+ }
+]
