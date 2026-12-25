@@ -782,7 +782,12 @@ except ImportError:
 
 # ---------- Constants ----------
 OAM_DEFAULT_LICENSE = ""
-HOTOSM_STAC_ITEMS_API = "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
+HOTOSM_STAC_SEARCH_API = "https://api.imagery.hotosm.org/stac/search"
+# Everything that OpenAerialMap shows: uploads, and the images that it takes from
+# providers by itself. cop-dem-glo-30 is left out because it has heights, not images.
+OAM_COLLECTIONS = (
+    "openaerialmap", "maxar-opendata", "noaa-emergency-response", "planet-opendata", "vantor-opendata",
+)
 OAM_UPLOAD_LOOKUP_API = "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
 
 STAC_CATALOG_REGISTRY_URL = (
@@ -892,10 +897,10 @@ def get_item_phase(entry: dict) -> str:
     return mark.group(1) if mark else "OTHER"
 
 # ---------- OAM Duplicate Check Helpers ----------
-def generate_oam_map_link(oam_id: str) -> str:
+def generate_oam_map_link(oam_id: str, collection: str | None = None) -> str:
     if not oam_id:
         return ""
-    return f"https://api.imagery.hotosm.org/map/?href=https://api.imagery.hotosm.org/stac/collections/openaerialmap/items/{oam_id}"
+    return f"https://api.imagery.hotosm.org/map/?href=https://api.imagery.hotosm.org/stac/collections/{collection or 'openaerialmap'}/items/{oam_id}"
 
 def _fetch_oam_duplicate_features(
     params: dict, headers: dict, max_pages: int = 10
@@ -905,8 +910,8 @@ def _fetch_oam_duplicate_features(
     Returns (features, pages_checked, incomplete). The ten-page cap bounds
     external requests while making an incomplete search explicit to callers.
     """
-    api_parts = urlsplit(HOTOSM_STAC_ITEMS_API)
-    current_url = HOTOSM_STAC_ITEMS_API
+    api_parts = urlsplit(HOTOSM_STAC_SEARCH_API)
+    current_url = HOTOSM_STAC_SEARCH_API
     current_params = params
     visited: set[str] = set()
     features: list[dict] = []
@@ -1078,11 +1083,11 @@ def check_oam_duplicate(meta: dict) -> dict:
                 )
 
         bbox_str = ",".join(str(v) for v in stac_bbox)
-        params = {"bbox": bbox_str, "limit": 100}
+        params = {"collections": ",".join(OAM_COLLECTIONS), "bbox": bbox_str, "limit": 100}
         features, pages_checked, incomplete = _fetch_oam_duplicate_features(
             params, headers
         )
-        other_date: dict | None = None
+        # An exact match wins, so look for one in all results before comparing areas.
         for item in features:
             stac_id = str(item.get("id") or "")
             properties = item.get("properties") or {}
@@ -1095,23 +1100,32 @@ def check_oam_duplicate(meta: dict) -> dict:
                     "exists": True,
                     "oam_id": stac_id or None,
                     "status_str": "Already exists (External ID match)",
-                    "link": generate_oam_map_link(stac_id),
+                    "link": generate_oam_map_link(stac_id, item.get("collection")),
                     "error": None,
                     "pages_checked": pages_checked,
                 }
 
-            # Retain exact Item-ID matching for older items that predate
-            # publication of oam:external_id.
-            if provider_item_id and stac_id == provider_item_id:
+            # Images that OpenAerialMap takes from a provider keep the provider's
+            # ID. Planet's merged mosaics get a new one, but link to their source.
+            source_match = bool(meta.get("item_url")) and any(
+                isinstance(link, dict) and link.get("rel") == "derived_from"
+                and link.get("href") == meta["item_url"]
+                for link in item.get("links") or []
+            )
+            if source_match or (provider_item_id and stac_id == provider_item_id):
                 return {
                     "exists": True,
                     "oam_id": stac_id,
                     "status_str": "Already exists (Exact ID match)",
-                    "link": generate_oam_map_link(stac_id),
+                    "link": generate_oam_map_link(stac_id, item.get("collection")),
                     "error": None,
                     "pages_checked": pages_checked,
                 }
 
+        other_date: dict | None = None
+        for item in features:
+            stac_id = str(item.get("id") or "")
+            properties = item.get("properties") or {}
             oam_bbox = item.get("bbox")
             if oam_bbox:
                 iou = calculate_exact_iou(stac_geom, oam_bbox)
@@ -1123,7 +1137,7 @@ def check_oam_duplicate(meta: dict) -> dict:
                         # Same place on another day is not a duplicate. Keep the
                         # closest footprint for a note and keep looking.
                         if other_date is None or iou > other_date["iou"]:
-                            other_date = {"iou": iou, "day": oam_day, "id": stac_id}
+                            other_date = {"iou": iou, "day": oam_day, "id": stac_id, "collection": item.get("collection")}
                         continue
                     date_note = (
                         "same date" if day_match == "SAME"
@@ -1135,7 +1149,7 @@ def check_oam_duplicate(meta: dict) -> dict:
                         "status_str": (
                             f"Already exists (Spatial Overlap {int(iou * 100)}%, {date_note})"
                         ),
-                        "link": generate_oam_map_link(stac_id),
+                        "link": generate_oam_map_link(stac_id, item.get("collection")),
                         "error": None,
                         "pages_checked": pages_checked,
                     }
@@ -1143,7 +1157,7 @@ def check_oam_duplicate(meta: dict) -> dict:
         other_date_note = (
             f"Same area, different date ({other_date['day']})" if other_date else ""
         )
-        related_link = generate_oam_map_link(other_date["id"]) if other_date else ""
+        related_link = generate_oam_map_link(other_date["id"], other_date["collection"]) if other_date else ""
 
         if incomplete:
             return {

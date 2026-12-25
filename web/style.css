@@ -66,7 +66,7 @@ fieldset { border: 0; margin: 0; padding: 0; }
 .facts h3 { margin: 0; font-size: 1.05rem; }
 .facts p { margin: 0; overflow-wrap: anywhere; }
 .soft { color: var(--soft); }
-.facts .main { margin-top: auto; }
+.facts .upload { margin-top: auto; }
 .facts .state { margin: 6px 0 10px; }
 dl { margin: 0; } dt { font-weight: 600; margin-top: 8px; } dd { margin: 0; overflow-wrap: anywhere; }
 .copy { margin: 0 0 16px; }

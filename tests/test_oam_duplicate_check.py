@@ -61,9 +61,8 @@ def load_duplicate_checker(fake_requests, overlap=0.0, iou=None):
         "timezone": timezone,
         "re": re,
         "requests": fake_requests,
-        "HOTOSM_STAC_ITEMS_API": (
-            "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items"
-        ),
+        "HOTOSM_STAC_SEARCH_API": "https://api.imagery.hotosm.org/stac/search",
+        "OAM_COLLECTIONS": ("openaerialmap", "planet-opendata"),
         "OAM_UPLOAD_LOOKUP_API": (
             "https://upload.imagery.hotosm.org/api/v1/uploads/lookup"
         ),
@@ -165,6 +164,25 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertEqual(result["pages_checked"], 1)
         self.assertFalse(requests.calls[0][1]["allow_redirects"])
 
+    def test_image_that_openaerialmap_takes_from_the_provider_is_found(self):
+        requests = FakeRequests([page([
+            {"id": "no-date", "bbox": [9, 9, 9, 9]},
+            {"id": "scene-12", "collection": "planet-opendata"},
+        ])])
+        result = load_duplicate_checker(requests, overlap=0.8)(self.meta())
+
+        self.assertEqual(result["status_str"], "Already exists (Exact ID match)")
+        self.assertTrue(result["link"].endswith("/collections/planet-opendata/items/scene-12"))
+
+    def test_link_to_the_original_item_is_an_identifier_match(self):
+        # Planet's merged mosaics get another ID on OpenAerialMap.
+        source = "https://data.example.org/items/mosaic.json"
+        item = {"id": "event-mosaic", "collection": "planet-opendata", "links": [{"rel": "derived_from", "href": source}]}
+        for url, exists in ((source, True), ("https://data.example.org/other.json", False), (None, False)):
+            requests = FakeRequests([page([item])])
+            result = load_duplicate_checker(requests)({**self.meta("mosaic"), "item_url": url})
+            self.assertEqual(result["exists"], exists)
+
     def test_title_substring_is_not_an_identifier_match(self):
         requests = FakeRequests([
             page([{"id": "unrelated-item", "properties": {"title": "Old scene-12 imagery"}}])
@@ -184,7 +202,9 @@ class OAMDuplicateCheckTests(unittest.TestCase):
         self.assertTrue(result["exists"])
         self.assertEqual(result["pages_checked"], 2)
         self.assertEqual(len(requests.calls), 2)
-        self.assertEqual(requests.calls[0][1]["params"], {"bbox": "100.0,-5.0,101.0,-4.0", "limit": 100})
+        self.assertEqual(requests.calls[0][1]["params"], {
+            "collections": "openaerialmap,planet-opendata", "bbox": "100.0,-5.0,101.0,-4.0", "limit": 100,
+        })
         self.assertIsNone(requests.calls[1][1]["params"])
 
     def test_spatial_duplicate_is_checked_on_later_pages(self):

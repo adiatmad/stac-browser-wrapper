@@ -12,7 +12,7 @@ This tool brings those steps together:
 
 1. **Choose a disaster.** Planet and Vantor events are in one list, newest first.
 2. **See what is there**: the images, their dates and where they are.
-3. **Check** whether an image may already be on OpenAerialMap.
+3. **Check** whether an image is already on OpenAerialMap. It takes most Planet and Vantor images by itself, so often you don't need to upload.
 4. **Open the OpenAerialMap upload form** with the details already filled in. You review them and submit.
 
 You can also copy a link that shows the images behind your map in Tasking Manager, iD or JOSM.
@@ -77,7 +77,7 @@ The application includes functionality for:
 - showing each image as a card with its preview, capture date, cloud cover, license and duplicate status;
 - reading STAC item metadata;
 - extracting imagery title, sensor, provider, dates, license, bounding box, and geometry information;
-- checking OpenAerialMap for possible existing imagery using provider item IDs, spatial overlap, and capture date (the same area on another day is shown as a note, not a duplicate);
+- checking OpenAerialMap for existing imagery: uploads, and the images it takes from Planet, Vantor, Maxar and NOAA. It compares the provider's item ID, the link to the source, the area and the capture date (the same area on another day is shown as a note, not a duplicate);
 - marking images from before or after the event, from the image's address, its own data or a [PRE] or [POST] mark in the title;
 - filtering STAC items spatially;
 - preparing OAM-oriented metadata fields;
@@ -110,7 +110,7 @@ Two more tests open the app and the page in a real browser. They need `pip insta
 
 The OAM handoff follows the current [OAM uploader integration contract](https://github.com/hotosm/openaerialmap/blob/main/backend/uploader-api/README.md#integrating-an-external-system). Its documented fragment-prefill fields are title, provider, platform, license, acquisition_start, acquisition_end, sensor, contact, product_type, source_url, external_id, and external_url.
 
-The current OAM STAC extension is [v0.3.0](https://docs.imagery.hotosm.org/oam/v0.3.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
+The current OAM STAC extension is [v0.4.0](https://docs.imagery.hotosm.org/oam/v0.4.0/schema.json). Its accepted license identifiers are CC-BY-4.0, CC-BY-SA-4.0, and CC-BY-NC-4.0. The uploader form uses display values such as CC-BY 4.0; its backend normalises these to the canonical identifiers. The local-file handoff deliberately omits source_url: a Windows path is not a public URL and must never be sent to OAM as one.
 
 For a remote import, **Open upload form** passes the public HTTPS GeoTIFF URL as source_url and the STAC Item URL as external_url in the URL fragment. The current OAM uploader reads source_url from that fragment and automatically switches to remote-source confirmation mode; the user reviews metadata and confirms manually. A local file has no public source_url, so the **Prepare a local file** tool correctly opens the uploader's file-upload path instead.
 

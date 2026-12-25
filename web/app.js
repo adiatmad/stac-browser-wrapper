@@ -161,7 +161,7 @@ function card(image) {
   const facts = [image.provider, image.sensor, typeof image.cloud === "number" && `${Math.round(image.cloud)}% cloud`, image.license || "License not stated"].filter(Boolean).join(", ");
   return h("li", {id}, picture, h("div", {className: "facts"},
     h("h3", {}, taken), PHASES[image.phase] && h("p", {}, `Taken ${PHASES[image.phase]}`), h("p", {className: "soft"}, facts), h("div", {className: "state"}, state(image)),
-    away("Open upload form", find.uploadLink(image), "button main"),
+    away("Open upload form", find.uploadLink(image), uploadStyle(image)),
     h("details", {}, h("summary", {}, "Details"), h("dl", {}, [["Title", find.uploadTitle(image)], ["Time", image.datetime ? `${image.datetime.slice(0, 16).replace("T", " ")} UTC` : "Unknown"], ["ID", image.id], ["Image file", image.file], ["Source", image.url]]
       .flatMap(([term, value]) => [h("dt", {}, term), h("dd", {}, value.startsWith("https://") ? away(value, value) : value)])))));
 }
@@ -173,7 +173,14 @@ function state(image) {
     result.state === "failed" && image.bbox && h("button", {type: "button", onclick() { results.delete(key(image)); repaint(image); check([image]); }}, "Check again")];
 }
 
-const repaint = image => $(`image-${images.indexOf(image)}`)?.querySelector(".state").replaceChildren(...[state(image)].flat().filter(Boolean));
+// Not the main button when there is nothing left to upload.
+const uploadStyle = image => results.get(key(image))?.state === "found" ? "button upload" : "button upload main";
+function repaint(image) {
+  const item = $(`image-${images.indexOf(image)}`);
+  if (!item) return;
+  item.querySelector(".state").replaceChildren(...[state(image)].flat().filter(Boolean));
+  item.querySelector(".upload").className = uploadStyle(image);
+}
 
 // Holds the images, not their addresses: an event that is opened again has new images, and they need their own answer.
 const checking = new Set();

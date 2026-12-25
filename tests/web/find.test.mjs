@@ -42,11 +42,27 @@ test("the search on OpenAerialMap follows its pages, but no other address", asyn
   const image = find.describeImage(ROOT, item("me")), page = (features, next) => ({features, links: next ? [link("next", next)] : []});
   const seen = [];
   const answer = pages => async url => { seen.push(url); return pages.shift(); };
-  assert.equal((await find.findOnOam(image, answer([page([], find.OAM_ITEMS + "?token=2"), page([{id: "x", properties: {"oam:external_id": "me"}}])]))).state, "found");
-  assert.equal(seen[1], find.OAM_ITEMS + "?token=2");
+  assert.equal((await find.findOnOam(image, answer([page([], find.OAM_SEARCH + "?token=2"), page([{id: "x", properties: {"oam:external_id": "me"}}])]))).state, "found");
+  assert.equal(seen[1], find.OAM_SEARCH + "?token=2");
   assert.equal((await find.findOnOam(image, answer([page([], "https://evil.example/?a")]))).state, "failed");
-  assert.equal((await find.findOnOam(image, async () => page([], find.OAM_ITEMS + "?again"))).state, "partial");
+  assert.equal((await find.findOnOam(image, async () => page([], find.OAM_SEARCH + "?again"))).state, "partial");
   assert.equal((await find.findOnOam({...image, bbox: null}, answer([]))).state, "failed");
+});
+
+test("the search covers the images that OpenAerialMap takes from Planet, Vantor and others", async () => {
+  const image = find.describeImage(ROOT, item("me")), seen = [];
+  const check = features => find.findOnOam(image, async url => { seen.push(url); return {features, links: []}; });
+  const theirs = {id: "me", collection: "planet-opendata", properties: {}, links: []};
+  const found = await check([theirs]);
+  assert.deepEqual(new URL(seen[0]).searchParams.get("collections").split(","), ["openaerialmap", "maxar-opendata", "noaa-emergency-response", "planet-opendata", "vantor-opendata"]);
+  assert.equal(found.state, "found");
+  assert.match(found.text, /^OpenAerialMap takes this image from Planet Disaster Data/);
+  assert.ok(found.link.endsWith("/collections/planet-opendata/items/me"));
+  // Planet's merged mosaics get another ID there, but they keep the link to the original.
+  assert.equal((await check([{...theirs, id: "event-me", links: [link("derived_from", image.url)]}])).state, "found");
+  assert.equal((await check([{...theirs, id: "event-me", links: [link("derived_from", at("other.json"))]}])).state, "none");
+  // The same ID wins, also when an image without a date comes first.
+  assert.equal((await check([{id: "x", bbox: image.bbox, properties: {}}, theirs])).state, "found");
 });
 
 test("areas with a hole count without the hole", () => {
