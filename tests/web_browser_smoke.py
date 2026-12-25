@@ -32,7 +32,7 @@ REPORT = {"description": PATH, "driverShortName": "GTiff", "size": [100, 100], "
 
 
 def other_screens(page) -> None:
-    """The tools that the Streamlit version has too: search a catalog, a public folder, a file on the computer, an own map service."""
+    """The other tools: search a catalog, a public folder, a file on the computer, an own map service."""
     page.click("nav >> text=Other catalogs")
     page.click("text=Find a public catalog")
     page.get_by_role("button", name="Open Example <b>API</b>").click()
@@ -121,6 +121,10 @@ def main() -> None:
         expect(page.locator(".state")).to_contain_text("Not found on OpenAerialMap", timeout=10_000)
         expect(page.locator("#map-links")).not_to_contain_text("Could not check", timeout=10_000)
         expect(page.locator("#map-links input").first).to_have_value(re.compile("^https://"))
+        # The link is the main job of the page, so it comes before the images.
+        assert page.locator("#map-links").bounding_box()["y"] < page.locator("#images").bounding_box()["y"]
+        page.click("text=Get an alert for new disasters")
+        expect(page.locator("#follow-link input")).to_have_value(home + "feed/disasters.xml")
         other_screens(page)
         page.click("nav >> text=Disasters")
         expect(page.locator("#images li")).to_have_count(1, timeout=15_000)

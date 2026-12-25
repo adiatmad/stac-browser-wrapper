@@ -1,6 +1,6 @@
 // The page: which screen is open, the list of disasters, and the images. All rules are in find.js.
 import * as find from "./find.js";
-import {$, STREAMLIT, away, copyField, fold, getJson, h, saved} from "./ui.js";
+import {$, away, copyField, fold, getJson, h, saved} from "./ui.js";
 
 const PAGE = 12, TITLE = document.title;
 const PHASES = {PRE: "before the disaster", POST: "after the disaster"};
@@ -38,6 +38,8 @@ async function route(moved = true) {
 }
 
 // ---------- Loading ----------
+
+$("follow-link").append(copyField("Link of the alert", new URL("feed/disasters.xml", document.baseURI).href));
 
 /** Shows each provider as soon as it answers. One that hangs must not hold back the other. */
 async function loadEvents() {
@@ -98,7 +100,7 @@ async function openEvent(again = false) {
   const failures = loaded.failed.length > 0 && fold("Which parts?", h("ul", {}, loaded.failed.map(f => h("li", {}, away(f.url, f.url), h("p", {className: "soft"}, f.error)))));
   if (!images.length) {
     const why = loaded.images.length ? "None of these results has an image file that OpenAerialMap can use." : loaded.failed.length ? `This did not load. ${loaded.failed[0].error}` : search ? "No images found. Try a larger area or more days." : "There are no images at this link.";
-    $("status").append(h("p", {className: "problem"}, why), h("div", {className: "row"}, loaded.failed.length > 0 && retry(), loaded.more && moreButton(), loaded.failed.length > 0 && away("Open the Streamlit version", STREAMLIT, "button")));
+    $("status").append(h("p", {className: "problem"}, why), h("div", {className: "row"}, loaded.failed.length > 0 && retry(), loaded.more && moreButton()));
     return;
   }
   const notes = [], without = loaded.images.length - images.length;

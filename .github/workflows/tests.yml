@@ -6,72 +6,26 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    # Every Monday at 05:17 in Jakarta. Finds updates of other packages that break this project.
+    # Every Monday at 05:17 in Jakarta.
     - cron: "17 22 * * 0"
 
 jobs:
-  unit:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/web/*.test.mjs
+
+  page-in-a-browser:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install test dependency
-        run: python -m pip install --disable-pip-version-check "requests>=2.31.0"
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -p "test_*.py"
-      - name: Run the tests of the page
-        run: node --test tests/web/find.test.mjs
-
-  ui-dependency-compatibility:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install application requirements
-        run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - name: Compare the page with the app, areas included
-        run: python -m unittest discover -s tests -p "test_web*.py"
-      - name: Verify shadcn Components V2 runtime compatibility
-        run: |
-          python - <<'PY'
-          from importlib.metadata import version
-          import streamlit
-          import streamlit_shadcn_ui as ui
-
-          installed = version("streamlit")
-          assert tuple(int(part) for part in installed.split(".")[:2]) >= (1, 60), installed
-          for name in ("card", "badge", "metric_card", "tabs"):
-              assert callable(getattr(ui, name, None)), f"Missing shadcn component: {name}"
-          print(f"Streamlit {installed}; shadcn card/badge/metric_card/tabs imports passed.")
-          PY
-
-  ui-browser-smoke:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install application and browser-test requirements
-        run: |
-          python -m pip install --disable-pip-version-check -r requirements.txt
-          python -m pip install --disable-pip-version-check "playwright>=1.50,<2"
-      - name: Install Chromium
-        run: python -m playwright install --with-deps chromium
-      - name: Run desktop/mobile Streamlit browser smoke checks
-        run: python tests/ui_browser_smoke.py
-      - name: Open the emergency page twice in a browser
-        run: python tests/web_browser_smoke.py
-      - name: Upload UI screenshots and server log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: streamlit-ui-smoke-evidence
-          path: |
-            artifacts/*.png
-            streamlit-ui-smoke.log
-          if-no-files-found: warn
+      - run: python -m pip install --disable-pip-version-check "playwright>=1.50,<2"
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/web_browser_smoke.py

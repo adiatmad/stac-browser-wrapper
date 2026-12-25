@@ -1,5 +1,5 @@
 // Other catalogs: the public list of catalogs, and searching a catalog that has a search.
-// The rules must match app.py. tests/test_web_matches_app.py compares the two.
+// tests/web/answers.json has the right answers.
 
 export const DIRECTORY = "https://raw.githubusercontent.com/opengeos/geospatial-data-catalogs/master/stac_catalogs.json";
 const parse = (url, base) => { try { return new URL(url, base); } catch { return null; } };

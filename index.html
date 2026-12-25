@@ -6,16 +6,17 @@
 <meta name="color-scheme" content="light dark">
 <!-- Only the scripts of this site may run. Catalogs and pictures come from many addresses, all with https. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>Disaster images for OpenAerialMap</title>
-<meta name="description" content="Find satellite images after a disaster and open the OpenAerialMap upload form with the details filled in.">
+<title>Satellite images of a disaster in one map link</title>
+<meta name="description" content="Choose a disaster and copy one link that shows its satellite images, from before or after, in Tasking Manager, iD or JOSM.">
 <link rel="icon" href="data:,">
+<link rel="alternate" type="application/rss+xml" title="New disaster images" href="feed/disasters.xml">
 <link rel="stylesheet" href="web/style.css">
 <script type="module" src="web/app.js"></script>
 </head>
 <body>
 <header>
-  <h1>Find disaster images for OpenAerialMap</h1>
-  <p>Choose a disaster, look at the satellite images, then open the upload form with the details filled in. Nothing is uploaded until you submit that form.</p>
+  <h1>Satellite images of a disaster in one map link</h1>
+  <p>Choose a disaster. Then copy one link that shows its images, from before or after, in Tasking Manager, iD or JOSM.</p>
   <nav aria-label="Where are the images?">
     <a href="#" data-tool="">Disasters</a>
     <a href="#tool=catalog" data-tool="catalog">Other catalogs</a>
@@ -28,6 +29,11 @@
     <label for="event">Disaster</label>
     <select id="event" disabled><option value="">Loading the list</option></select>
     <div id="event-problem"></div>
+    <details id="follow">
+      <summary>Get an alert for new disasters</summary>
+      <p>Add this link to a feed reader. In Slack, type <code>/feed subscribe</code> and then the link. Your Slack needs the RSS app for that. An alert can come some hours after the images.</p>
+      <div id="follow-link"></div>
+    </details>
   </section>
   <section id="tool" hidden></section>
   <p id="status" role="status"></p>
@@ -36,11 +42,9 @@
     <div id="notes"></div>
     <div id="controls"></div>
     <div id="map" hidden></div>
-    <ul id="images"></ul>
-    <div id="more" class="row"></div>
     <section id="links" aria-labelledby="links-title">
-      <h2 id="links-title">See these images behind your map</h2>
-      <p>For Tasking Manager, iD and JOSM. The links follow what you choose above, for example only the images from after the disaster.</p>
+      <h2 id="links-title">Your map link</h2>
+      <p>It shows all images that you chose above, for example only those from after the disaster. Planet and Vantor each have their own link.</p>
       <div id="map-links"></div>
       <details id="own-map">
         <summary>Use the link of another map service</summary>
@@ -53,13 +57,16 @@
         <div id="own-map-links"></div>
       </details>
     </section>
+    <h2>The images</h2>
+    <ul id="images"></ul>
+    <div id="more" class="row"></div>
     <div id="sources"></div>
   </section>
-  <noscript><p class="problem">This page needs JavaScript. Please turn it on, or use the <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a>.</p></noscript>
+  <noscript><p class="problem">This page needs JavaScript. Please turn it on.</p></noscript>
 </main>
 <footer>
   <p>Planet and Vantor share their disaster images with the license CC BY-NC 4.0: name the owner, no commercial use. Planet <a href="https://source.coop/planet/disasterdata#openstreetmap-waiver">allows tracing for OpenStreetMap</a>. For Vantor images, check their terms first. Images from other places have their own license.</p>
-  <p>A few catalogs don’t let web pages read them. The <a href="https://stac-browser-wrapper.streamlit.app/">Streamlit version</a> can. <a href="https://github.com/adiatmad/stac-browser-wrapper">Code and questions on GitHub</a></p>
+  <p>Nothing is uploaded unless you submit the form of OpenAerialMap yourself. <a href="https://github.com/adiatmad/stac-browser-wrapper">Code and questions on GitHub</a></p>
 </footer>
 </body>
 </html>
