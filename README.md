@@ -16,7 +16,7 @@ This page does that for you:
 
 The images come from [OpenAerialMap](https://imagery.hotosm.org/), which takes them from Planet and Vantor by itself. The page also shows which images are not there yet, and opens the upload form for those with the details filled in. It never uploads anything by itself.
 
-**What it can't do:** Planet and Vantor each have their own link, also when both have the same disaster. The links are long, because they name each image. Planet's background tiles from before a disaster are not on OpenAerialMap, so they are not in the link.
+**What it can't do:** Planet and Vantor each have their own link, also when both have the same disaster. The links are long, because they name each image. Planet's background tiles from before a disaster are not on OpenAerialMap, so they are not in the link. OpenAerialMap can need some hours to add new images. Until then, the page says that images are missing.
 
 ## Get an alert for new disasters
 

@@ -230,12 +230,12 @@ export function uploadLink(image) {
   });
 }
 
-/** Links that show the images behind the map in Tasking Manager, iD and JOSM. null when HOT has no map service for them. */
-export function mapLinks(images) {
+/** Links that show the images behind the map in Tasking Manager, iD and JOSM. null when HOT has no map service for them. ids: the answer of onMapService. */
+export function mapLinks(images, ids = new Map()) {
   const planet = images.every(i => isPlanet(i.url)), vantor = images.every(i => isVantor(i.url));
   if (!images.length || !(planet || vantor)) return null;
   const base = planet ? "https://tiles.imagery.hotosm.org/raster/collections/planet-opendata" : "https://api.imagery.hotosm.org/raster/collections/vantor-opendata";
-  const query = `ids=${images.map(i => quote(i.id)).join(",")}&assets=visual${vantor ? "&nodata=0" : ""}`;
+  const query = `ids=${images.map(i => quote(ids.get(i) ?? i.id)).join(",")}&assets=visual${vantor ? "&nodata=0" : ""}`;
   return {web: `${base}/tiles/WebMercatorQuad/{z}/{x}/{y}?${query}`, josm: `tms:${base}/tiles/WebMercatorQuad/{zoom}/{x}/{y}?${query}`};
 }
 
@@ -247,15 +247,20 @@ export function ownMapLinks(template) {
   return {web: text.replace("{zoom}", "{z}"), josm: "tms:" + text.replace("{z}", "{zoom}")};
 }
 
-/** The images that HOT's map service really has. It doesn't have every Planet image. */
+/** The images that HOT's map service really has, each with its ID there. A new disaster takes some hours, and Planet's background tiles never come. */
 export async function onMapService(images, getJson) {
-  const have = new Set();
+  const ids = new Map();
   for (let i = 0; i < images.length; i += 40) {
-    const ids = images.slice(i, i + 40).map(image => image.id);
-    const page = await getJson(`${OAM_SEARCH}?collections=planet-opendata&ids=${ids.map(quote).join(",")}&limit=${ids.length}`);
-    for (const feature of page.features ?? []) have.add(feature.id);
+    const part = images.slice(i, i + 40), planet = isPlanet(part[0].url);
+    // Planet's merged mosaics have the name of the disaster in front of their ID there.
+    const asked = part.flatMap(image => planet ? [image.id, `${parse(image.url).pathname.split("/")[3]}-${image.id}`] : [image.id]);
+    const page = await getJson(`${OAM_SEARCH}?collections=${planet ? "planet-opendata" : "vantor-opendata"}&ids=${asked.map(quote).join(",")}&limit=${asked.length}`);
+    for (const feature of page.features ?? []) {
+      const image = part.find(p => p.id === feature.id) ?? part.find(p => listOf(feature.links).some(l => l?.rel === "derived_from" && l.href === p.url));
+      if (image && !ids.has(image)) ids.set(image, feature.id);
+    }
   }
-  return images.filter(image => have.has(image.id));
+  return ids;
 }
 
 // ---------- Is it on OpenAerialMap already? ----------

@@ -85,6 +85,8 @@ def main() -> None:
             waiting.append(route)
         elif "/stac/search" in url and "bbox=" in url:
             route.fulfill(json={"features": [], "links": []}, headers=HEADERS)
+        elif "collections=vantor-opendata" in url:
+            route.fulfill(json={"features": []}, headers=HEADERS)
         elif "/stac/search" in url and state["map service"]:
             ids = parse_qs(urlsplit(url).query)["ids"][0].split(",")
             route.fulfill(json={"features": [{"id": i} for i in ids]}, headers=HEADERS)
@@ -123,6 +125,11 @@ def main() -> None:
         expect(page.locator("#map-links input").first).to_have_value(re.compile("^https://"))
         # The link is the main job of the page, so it comes before the images.
         assert page.locator("#map-links").bounding_box()["y"] < page.locator("#images").bounding_box()["y"]
+        # Vantor's link is there at once, and a note says that HOT has none of these images yet.
+        event.select_option(page.locator("#event option", has_text="Vantor").filter(has_text="Indonesia").get_attribute("value"))
+        expect(page.locator("#map-links")).to_contain_text("The map stays empty until HOT adds them", timeout=15_000)
+        expect(page.locator("#map-links input").first).to_have_value(re.compile("/vantor-opendata/.*ids=103001011748BA00&"))
+        open_event()
         page.click("text=Get an alert for new disasters")
         expect(page.locator("#follow-link input")).to_have_value(home + "feed/disasters.xml")
         other_screens(page)

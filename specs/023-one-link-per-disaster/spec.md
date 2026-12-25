@@ -27,6 +27,13 @@
 
 The last version with the full app is commit `19ad820`: https://github.com/adiatmad/stac-browser-wrapper/tree/19ad820569493b838db282d1bfc418b9d1628486
 
+## What the link says about missing images
+
+Added on 25 December 2026. HOT takes images from Planet and Vantor every few hours, so right after a disaster some are missing there.
+
+- Planet: the link has only the images that HOT has. Planet's merged mosaics have another ID at HOT, so the page finds them by the link to their source.
+- Vantor: the link has all images and is there at once. A test on the live service showed that a missing image doesn't break the link. A note says how many are missing.
+
 ## Not included
 
 - Shorter links, and a weekly check for new sources of OpenAerialMap. The owner left them out.

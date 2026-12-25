@@ -213,18 +213,27 @@ async function drawLinks(list) {
   const hot = !list.length || !!find.mapLinks(list);
   $("own-map").open = !hot;
   if (!list.length || !hot) { place.replaceChildren(h("p", {}, list.length ? "HOT’s map service doesn’t have images from this source. If another map service shows them, use its link." : "No images chosen.")); return; }
-  let usable = list, note = null;
-  if (find.isPlanet(list[0].url)) {
-    place.replaceChildren(h("p", {}, "Checking which images HOT’s map service has"));
-    try {
-      usable = await find.onMapService(list, getJson);
-      if (usable.length < list.length) note = usable.length ? `HOT’s map service has ${usable.length} of these ${list.length} images. The links show only those.` : "HOT’s map service doesn’t have these images yet, so there is no link to copy.";
-    } catch { note = "Could not check which images HOT’s map service has. The map may have gaps."; }
-    if (wanted !== linksFor) return;
-  }
-  const links = find.mapLinks(usable), missing = list.filter(i => !usable.includes(i)), names = some => h("ol", {}, some.map(i => h("li", {}, i.id)));
-  place.replaceChildren(...[note && h("p", {}, note), links && links.web.length >= find.LONG_LINK && h("p", {}, "These links are very long, and some tools may not accept them. Choose only Before or After, or a part of the map, for shorter links."),
-    links && editorLinks(links), usable.length && fold(`Images in these links (${usable.length})`, h("p", {}, "Where images overlap, the first one is on top."), names(usable)), missing.length && fold(`Images that HOT doesn’t have (${missing.length})`, names(missing))].flat().filter(Boolean));
+  const planet = find.isPlanet(list[0].url), note = h("p", {}, "Checking which images HOT’s map service has");
+  const draw = (usable, ids) => {
+    const links = find.mapLinks(usable, ids), missing = list.filter(i => !usable.includes(i)), names = some => h("ol", {}, some.map(i => h("li", {}, i.id)));
+    place.replaceChildren(...[note, links && links.web.length >= find.LONG_LINK && h("p", {}, "These links are very long, and some tools may not accept them. Choose only Before or After, or a part of the map, for shorter links."),
+      links && editorLinks(links), usable.length && fold(`Images in these links (${usable.length})`, h("p", {}, "Where images overlap, the first one is on top."), names(usable)), missing.length && fold(`Images that HOT doesn’t have (${missing.length})`, names(missing))].flat().filter(Boolean));
+  };
+  // Vantor's link is there at once and only gets a note: it also works while HOT still misses some images.
+  if (planet) place.replaceChildren(note); else draw(list);
+  let usable = list, ids, text = "";
+  try {
+    ids = await find.onMapService(list, getJson);
+    const there = list.filter(i => ids.has(i)), some = there.length > 0 && there.length < list.length;
+    if (planet) {
+      usable = there;
+      text = some ? `HOT’s map service has ${there.length} of these ${list.length} images. The links show only those.` : there.length ? "" : "HOT’s map service doesn’t have these images yet, so there is no link to copy.";
+    } else text = some ? `HOT’s map service has only ${there.length} of these ${list.length} images now. The others stay empty on the map until HOT adds them, which can take some hours.` : there.length ? "" : "HOT’s map service doesn’t have these images yet. The map stays empty until HOT adds them, which can take some hours.";
+  } catch { text = "Could not check which images HOT’s map service has. The map may have gaps."; }
+  if (wanted !== linksFor) return;
+  note.textContent = text;
+  note.hidden = !text;
+  if (planet) draw(usable, ids);
 }
 
 const editorLinks = links => [copyField("Tasking Manager and iD", links.web), copyField("JOSM (Imagery preferences, + TMS)", links.josm)];
