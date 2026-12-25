@@ -228,7 +228,7 @@ async function drawLinks(list) {
     if (planet) {
       usable = there;
       text = some ? `HOT’s map service has ${there.length} of these ${list.length} images. The links show only those.` : there.length ? "" : "HOT’s map service doesn’t have these images yet, so there is no link to copy.";
-    } else text = some ? `HOT’s map service has only ${there.length} of these ${list.length} images now. The others stay empty on the map until HOT has them. That can take some hours.` : there.length ? "" : "HOT’s map service doesn’t have these images yet, so the map stays empty. That can take some hours.";
+    } else text = some ? `HOT’s map service has only ${there.length} of these ${list.length} images now. The others stay empty on the map until HOT adds them, which can take some hours.` : there.length ? "" : "HOT’s map service doesn’t have these images yet. The map stays empty until HOT adds them, which can take some hours.";
   } catch { text = "Could not check which images HOT’s map service has. The map may have gaps."; }
   if (wanted !== linksFor) return;
   note.textContent = text;
