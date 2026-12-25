@@ -1,0 +1,41 @@
+name: Look for new disasters
+on:
+  schedule:
+    # GitHub skips many scheduled runs, so this asks more often than needed.
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["feed/build.mjs", "web/find.js", ".github/workflows/feed.yml"]
+  # A pull request only tries it with the real catalogs and saves nothing.
+  pull_request:
+    paths: ["feed/**", "web/find.js", ".github/workflows/feed.yml"]
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: feed-${{ github.ref }}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node feed/build.mjs
+      - name: Save what is new
+        if: always() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add feed/seen.json feed/disasters.xml 2>/dev/null || true
+          if git diff --cached --quiet; then echo "Nothing to save."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Announce new disasters"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          # A commit from a workflow doesn't publish the page by itself.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

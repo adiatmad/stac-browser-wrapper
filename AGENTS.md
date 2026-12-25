@@ -136,8 +136,8 @@ Use the upstream Agency Agents catalog as an optional set of task-specific persp
 - Do not duplicate Spec Kit specifications/tasks, Superpowers design/test/debug/review steps, or existing CI. A specialist perspective should improve the relevant existing step, not create a parallel checklist by default.
 - Keep test-first implementation, root-cause debugging, full-diff review, and verification-before-completion from the Superpowers-inspired layer in force.
 - Security reviews must be proportional to the change and evidence-based. QA screenshots may prove appearance, but behavior needs assertions, recorded outcomes, or reproducible steps too.
-- Keep the single-file hosted app contract, local-first imagery processing, preservation of local data, and explicit user-controlled OAM publication unchanged.
-- Treat automated CI, live Streamlit startup, browser acceptance, external-service behavior, and real-imagery results as distinct evidence categories. Never infer one from another.
+- Keep the page free of a server and a build step. Keep local-first imagery processing, preservation of local data, and explicit user-controlled OAM publication unchanged.
+- Treat automated CI, browser acceptance, external-service behavior, and real-imagery results as distinct evidence categories. Never infer one from another.
 
 
 ## Ponytail minimal-change discipline

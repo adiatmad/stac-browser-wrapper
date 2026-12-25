@@ -1,5 +1,5 @@
 // A file on the person's own computer: the commands for QGIS and the check of the report.
-// The results must match app.py. The words here are simpler.
+// tests/web/answers.json has the right answers.
 
 import {sizeText} from "./ui.js";
 

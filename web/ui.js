@@ -1,7 +1,6 @@
 // Small parts that all screens use: making elements, copying text, and loading from the internet.
 
 export const $ = id => document.getElementById(id);
-export const STREAMLIT = "https://stac-browser-wrapper.streamlit.app/";
 
 /** Makes an element. Text from catalogs is always put in as text, never as HTML. */
 export function h(tag, props = {}, ...children) {

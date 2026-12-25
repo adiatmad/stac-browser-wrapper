@@ -1,5 +1,5 @@
 // The rules of the page: which events exist, what an image needs, and whether OpenAerialMap has it already.
-// They must give the same results as app.py. tests/test_web_matches_app.py compares the two.
+// tests/web/answers.json has the right answers for real catalogs.
 
 export const PLANET_ROOT = "https://data.source.coop/planet/disasterdata/catalog.json";
 export const VANTOR_ROOT = "https://vantor-opendata.s3.amazonaws.com/events/catalog.json";

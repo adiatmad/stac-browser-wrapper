@@ -1,4 +1,4 @@
-// Public S3 folders: which image files are in there. The rules must match app.py.
+// Public S3 folders: which image files are in there. tests/web/answers.json has the right answers.
 
 import {uploadAddress} from "./find.js";
 
