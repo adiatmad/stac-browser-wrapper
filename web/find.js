@@ -3,8 +3,10 @@
 
 export const PLANET_ROOT = "https://data.source.coop/planet/disasterdata/catalog.json";
 export const VANTOR_ROOT = "https://vantor-opendata.s3.amazonaws.com/events/catalog.json";
-export const OAM_ITEMS = "https://api.imagery.hotosm.org/stac/collections/openaerialmap/items";
-const HOT_SEARCH = "https://api.imagery.hotosm.org/stac/search";
+const HOT_STAC = "https://api.imagery.hotosm.org/stac";
+export const OAM_SEARCH = `${HOT_STAC}/search`;
+/** Everything that OpenAerialMap shows: what people upload, and what it takes from others every few hours. Its fifth list of others has heights, not images. */
+const OAM_COLLECTIONS = {"openaerialmap": "", "maxar-opendata": "Maxar Open Data", "noaa-emergency-response": "NOAA Emergency Response", "planet-opendata": "Planet Disaster Data", "vantor-opendata": "Vantor Open Data"};
 const OAM_UPLOAD = "https://upload.imagery.hotosm.org/";
 export const MAX_IMAGES = 250;
 export const LONG_LINK = 7000;
@@ -250,7 +252,7 @@ export async function onMapService(images, getJson) {
   const have = new Set();
   for (let i = 0; i < images.length; i += 40) {
     const ids = images.slice(i, i + 40).map(image => image.id);
-    const page = await getJson(`${HOT_SEARCH}?collections=planet-opendata&ids=${ids.map(quote).join(",")}&limit=${ids.length}`);
+    const page = await getJson(`${OAM_SEARCH}?collections=planet-opendata&ids=${ids.map(quote).join(",")}&limit=${ids.length}`);
     for (const feature of page.features ?? []) have.add(feature.id);
   }
   return images.filter(image => have.has(image.id));
@@ -300,10 +302,10 @@ export function day(value) {
   return text && !isNaN(date) ? date.toISOString().slice(0, 10) : null;
 }
 
-export const oamLink = id => `https://api.imagery.hotosm.org/map/?href=${OAM_ITEMS}/${id}`;
+export const oamLink = item => `https://api.imagery.hotosm.org/map/?href=${HOT_STAC}/collections/${item.collection || "openaerialmap"}/items/${item.id}`;
 
 /**
- * Looks for the image on OpenAerialMap: the same ID, or more than 70% of the same area on the same day.
+ * Looks for the image on OpenAerialMap: the same ID or source, or more than 70% of the same area on the same day.
  * state: "found" | "maybe" (the day is unknown) | "otherday" | "none" | "partial" | "failed"
  */
 export async function findOnOam(image, getJson) {
@@ -311,25 +313,30 @@ export async function findOnOam(image, getJson) {
   const [w, s, e, n] = image.bbox;
   const shape = image.geometry ?? {type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]]};
   const taken = day(image.datetime);
-  let url = `${OAM_ITEMS}?bbox=${image.bbox.join(",")}&limit=100`, other = null, more = false;
+  let url = `${OAM_SEARCH}?collections=${Object.keys(OAM_COLLECTIONS).join(",")}&bbox=${image.bbox.join(",")}&limit=100`, other = null, more = false;
   try {
     for (let page = 1; url; page++) {
       const data = await getJson(url);
       if (!Array.isArray(data.features)) throw new Error("OpenAerialMap gave an answer that this page doesn't understand.");
+      // Planet's merged mosaics get another ID there, but they keep the link to their source.
+      const exact = data.features.find(item => image.id && [item.properties?.["oam:external_id"], item.id].includes(image.id) || listOf(item.links).some(l => l?.rel === "derived_from" && l.href === image.url));
+      if (exact) {
+        const from = OAM_COLLECTIONS[exact.collection];
+        return {state: "found", text: from ? `OpenAerialMap takes this image from ${from} by itself. You don’t need to upload it.` : "The same image ID is on OpenAerialMap.", link: oamLink(exact)};
+      }
       for (const item of data.features) {
         const props = item.properties ?? {};
-        if (image.id && (props["oam:external_id"] === image.id || item.id === image.id)) return {state: "found", text: "The same image ID is on OpenAerialMap.", link: oamLink(item.id)};
         const same = overlap(shape, box(item.bbox));
         if (same <= 0.7) continue;
         const from = day(props.start_datetime ?? props.datetime) ?? day(props.end_datetime), to = day(props.end_datetime ?? props.datetime) ?? from;
         const percent = Math.trunc(same * 100);
-        if (!from || !taken) return {state: "maybe", text: `An image with ${percent}% of the same area is there, but its date is unknown.`, link: oamLink(item.id)};
-        if (from <= taken && taken <= to) return {state: "found", text: `An image of the same day with ${percent}% of the same area is there.`, link: oamLink(item.id)};
-        if (!other || same > other.same) other = {same, text: `The same area on another day: ${from === to ? from : `${from} to ${to}`}.`, link: oamLink(item.id)};
+        if (!from || !taken) return {state: "maybe", text: `An image with ${percent}% of the same area is there, but its date is unknown.`, link: oamLink(item)};
+        if (from <= taken && taken <= to) return {state: "found", text: `An image of the same day with ${percent}% of the same area is there.`, link: oamLink(item)};
+        if (!other || same > other.same) other = {same, text: `The same area on another day: ${from === to ? from : `${from} to ${to}`}.`, link: oamLink(item)};
       }
       const next = data.links?.find(l => l?.rel === "next")?.href;
       url = next ? new URL(next, url).href : null;
-      if (url && !url.startsWith(OAM_ITEMS + "?")) throw new Error("OpenAerialMap pointed to an unknown address.");
+      if (url && !url.startsWith(OAM_SEARCH + "?")) throw new Error("OpenAerialMap pointed to an unknown address.");
       if (url && page === 10) { more = true; url = null; }
     }
   } catch (error) {

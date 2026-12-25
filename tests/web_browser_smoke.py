@@ -81,9 +81,9 @@ def main() -> None:
             route.fulfill(json=(DOCS | MORE)[url], headers=HEADERS)
         elif "list-type=2" in url:
             route.fulfill(body=FOLDER, headers=HEADERS)
-        elif "openaerialmap/items" in url and state["hold"]:
+        elif "/stac/search" in url and "bbox=" in url and state["hold"]:
             waiting.append(route)
-        elif "openaerialmap/items" in url:
+        elif "/stac/search" in url and "bbox=" in url:
             route.fulfill(json={"features": [], "links": []}, headers=HEADERS)
         elif "/stac/search" in url and state["map service"]:
             ids = parse_qs(urlsplit(url).query)["ids"][0].split(",")

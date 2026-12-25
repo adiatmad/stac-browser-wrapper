@@ -35,14 +35,15 @@ LINKS = [
 ]
 
 
-def oam(id="abc", bbox=SAME, **properties):
-    return {"id": id, "bbox": bbox, "properties": properties}
+def oam(id="abc", bbox=SAME, collection="openaerialmap", source=None, **properties):
+    return {"id": id, "bbox": bbox, "collection": collection, "properties": properties, "links": [{"rel": "derived_from", "href": source}] if source else []}
 
 
 OAM = [
     [], [oam(**{"oam:external_id": "20261216_085605_80_3013"})], [oam(id="20261216_085605_80_3013", bbox=[0, 0, 1, 1])],
     [oam(datetime="2026-12-16T00:00:00Z")], [oam(datetime="2026-12-17T00:00:00Z")], [oam()], [oam(bbox=[39.2, -6.9, 39.5, -6.5])],
     [oam(start_datetime="2026-12-15T00:00:00Z", end_datetime="2026-12-17T00:00:00Z", datetime=None)],
+    [oam(), oam(id="20261216_085605_80_3013", collection="planet-opendata")], [oam(bbox=[0, 0, 1, 1], collection="planet-opendata", source="https://a.org/other.json")],
 ]
 
 
