@@ -65,6 +65,19 @@ test("the search covers the images that OpenAerialMap takes from Planet, Vantor 
   assert.equal((await check([{id: "x", bbox: image.bbox, properties: {}}, theirs])).state, "found");
 });
 
+test("the map link has the images that HOT has, under the name that HOT gives them", async () => {
+  const image = (id, url) => ({id, url}), planet = "https://data.source.coop/planet/disasterdata/flood-2026/", vantor = "https://vantor-opendata.s3.amazonaws.com/events/Flood/";
+  const [scene, mosaic, gone] = ["a", "mosaic", "gone"].map(id => image(id, `${planet}pre-event/${id}.json`)), asked = [];
+  const there = [{id: "a"}, {id: "flood-2026-mosaic", links: [link("derived_from", mosaic.url)]}, {id: "flood-2026-gone", links: [link("derived_from", planet + "other.json")]}];
+  const search = async url => { const q = new URL(url).searchParams; asked.push(q.get("collections")); return {features: there.filter(f => q.get("ids").split(",").includes(f.id))}; };
+  const ids = await find.onMapService([scene, mosaic, gone], search);
+  assert.deepEqual([...ids], [[scene, "a"], [mosaic, "flood-2026-mosaic"]]);
+  assert.match(find.mapLinks([scene, mosaic], ids).web, /\?ids=a,flood-2026-mosaic&/);
+  const [old, fresh] = ["a", "new"].map(id => image(id, `${vantor}${id}.json`));
+  assert.deepEqual([...(await find.onMapService([old, fresh], search)).keys()], [old]);
+  assert.deepEqual(asked, ["planet-opendata", "vantor-opendata"]);
+});
+
 test("areas with a hole count without the hole", () => {
   const ring = s => [[-s, -s], [s, -s], [s, s], [-s, s], [-s, -s]];
   assert.equal(find.overlap({type: "Polygon", coordinates: [ring(2), ring(1)]}, [-2, -2, 2, 2]), 0.75);
