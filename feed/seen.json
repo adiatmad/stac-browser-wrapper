@@ -1,5 +1,11 @@
 [
  {
+  "url": "https://data.source.coop/planet/disasterdata/drc-kinshasa-floods-2026-12-21/catalog.json",
+  "label": "Floods, Kinshasa, Democratic Republic of the Congo (Dec 2026) · Planet",
+  "since": "2026-12-26T16:21:06.264Z",
+  "text": "10 images: 6 before, 4 after"
+ },
+ {
   "url": "https://data.source.coop/planet/disasterdata/tanzania-dar-es-salaam-floods-2026-12-15/catalog.json",
   "label": "Floods, Dar es Salaam, Tanzania (Dec 2026) · Planet",
   "since": "2026-12-25T11:12:00.372Z",
